@@ -38,6 +38,10 @@ Check **Overframe** again after disabling it to restore that card’s saved fram
 
 Original framing is backed up automatically under `backups/cards/full_art` for each player profile, even if image backups are disabled. Clearing these backups prevents the control from restoring the original framing exactly. Game updates and other mods can change framing; reselect the card to refresh its status.
 
+The app remembers each framing choice made with **Overframe**, including switches back to normal framing. After a game update, close Master Duel and open **Configuration → Edits**, then choose **Reapply All** on the **Overframe Edits** row to reapply those choices for the current player profile. This updates framing only; reapply artwork separately if the update also replaced your textures. Reselect cards afterward to refresh their previews.
+
+Framing edits made before this feature was added are not tracked. For each existing edit you want to keep, switch **Overframe** away from your desired setting and back once. Saved choices are kept under `local/full_art`, separately from image and framing backups; clearing backups does not erase them. Keep this folder when moving the app. Choices belong to the configured game profile path.
+
 If an update changes the gate bundle's location, **Locate overframe data** appears. Select the bundle containing the `of_card_asset` TextAsset from the game's `LocalData/<account>/0000` or `masterduel_Data/StreamingAssets/AssetBundle` folders. The app validates the TextAsset before using it; this selection lasts for the current Cards tab session. When the gate is unavailable, framing changes are disabled and artwork editing uses the current texture's dimensions.
 
 ## Edit one card's text

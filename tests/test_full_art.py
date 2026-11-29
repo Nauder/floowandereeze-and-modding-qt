@@ -107,6 +107,64 @@ class FullArtServiceTests(unittest.TestCase):
                 self.service.set_enabled(self.game_path, art_id, True, "LZ4")
         self.assertEqual(self.path.read_bytes(), self.original)
 
+    def test_reapply_after_update_and_restart_merges_enabled_and_disabled_choices(self):
+        self.service.set_enabled(self.game_path, 50, True, "LZ4")
+        self.service.set_enabled(self.game_path, 22811, False, "LZ4")
+        self.path.write_bytes(self.original + pairs((99, 42)))
+        restarted = FullArtService()
+        with patch.object(
+            restarted, "_write_bundle", wraps=restarted._write_bundle
+        ) as write:
+            self.assertEqual(restarted.reapply_all(self.game_path, "LZ4"), 2)
+            write.assert_called_once()
+        self.assertEqual(self.path.read_bytes(), pairs((3105, 0), (99, 42), (50, 50)))
+        with patch.object(restarted, "_write_bundle") as write:
+            self.assertEqual(restarted.reapply_all(self.game_path, "LZ4"), 2)
+            write.assert_not_called()
+
+    def test_latest_choice_wins_and_original_mapping_is_saved(self):
+        self.service.set_enabled(self.game_path, 22811, False, "LZ4")
+        self.service.set_enabled(self.game_path, 22811, True, "LZ4")
+        self.path.write_bytes(pairs((3105, 0)))
+        FullArtService().reapply_all(self.game_path, "LZ4")
+        self.assertEqual(self.path.read_bytes(), pairs((3105, 0), (22811, 17069)))
+
+    def test_reapply_preserves_new_live_mapping_and_supports_relocated_bundle(self):
+        self.service.set_enabled(self.game_path, 22811, True, "LZ4")
+        relocated = self.path.with_name("updated_bundle")
+        self.path.unlink()
+        relocated.write_bytes(pairs((22811, 123), (99, 42)))
+        restarted = FullArtService()
+        restarted.select_path(relocated, self.game_path)
+        self.assertEqual(restarted.reapply_all(self.game_path, "LZ4"), 1)
+        self.assertEqual(relocated.read_bytes(), pairs((22811, 123), (99, 42)))
+
+    def test_settings_are_isolated_per_profile(self):
+        self.service.set_enabled(self.game_path, 50, True, "LZ4")
+        self.assertEqual(self.service.reapply_all("another-profile", "LZ4"), 0)
+
+    def test_corrupt_saved_choices_leave_live_bundle_unchanged(self):
+        path = self.service._settings_path(self.game_path)
+        path.parent.mkdir(parents=True)
+        for payload in ('[]', '{"50": [51, 50]}', '{"50": true}', 'invalid'):
+            path.write_text(payload, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                self.service.reapply_all(self.game_path, "LZ4")
+            self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_failed_bulk_write_can_be_retried(self):
+        self.service.set_enabled(self.game_path, 50, True, "LZ4")
+        self.path.write_bytes(self.original)
+        with patch(
+            "services.full_art_service.os.replace", side_effect=OSError("locked")
+        ):
+            with self.assertRaises(OSError):
+                self.service.reapply_all(self.game_path, "LZ4")
+        self.assertEqual(self.path.read_bytes(), self.original)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        FullArtService().reapply_all(self.game_path, "LZ4")
+        self.assertEqual(self.path.read_bytes(), self.original + pairs((50, 50)))
+
     def test_atomic_replace_failure_leaves_live_bundle_unchanged(self):
         with patch(
             "services.full_art_service.os.replace", side_effect=OSError("locked")

@@ -3,6 +3,7 @@
 from pathlib import Path
 from hashlib import sha256
 from tempfile import NamedTemporaryFile
+import json
 import os
 
 from UnityPy import load as unity_load
@@ -79,6 +80,62 @@ class FullArtService:
             Path("backups") / "cards" / "full_art" / account / f"{self.path.name}.bytes"
         )
 
+    @staticmethod
+    def _settings_path(game_path):
+        account = sha256(str(Path(game_path).resolve()).encode()).hexdigest()[:16]
+        return Path("local") / "full_art" / f"{account}.json"
+
+    def saved_settings(self, game_path):
+        """Read per-profile choices independently of bundle names and backups."""
+        path = self._settings_path(game_path)
+        if not path.is_file():
+            return {}
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(settings, dict):
+            raise ValueError("Invalid saved overframe settings.")
+        for key, entry in settings.items():
+            art_id = int(key)
+            if str(art_id) != key or not 0 < art_id <= 65535:
+                raise ValueError("Invalid saved overframe art ID.")
+            if entry is not None and (
+                not isinstance(entry, list)
+                or len(entry) != 2
+                or any(
+                    type(value) is not int or not 0 <= value <= 65535
+                    for value in entry
+                )
+                or entry[0] != art_id
+            ):
+                raise ValueError("Invalid saved overframe mapping.")
+        return settings
+
+    @staticmethod
+    def _write_settings(path, settings):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with NamedTemporaryFile(dir=path.parent, delete=False) as output:
+                temporary = Path(output.name)
+                output.write(json.dumps(settings, sort_keys=True).encode("utf-8"))
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    def reapply_all(self, game_path, packer):
+        """Merge saved choices into the live gate and write the bundle once."""
+        settings = self.saved_settings(game_path)
+        if not settings:
+            return 0
+        self.locate(game_path)
+        env, asset, data = self._read(self.path)
+        changed = data
+        for key, entry in settings.items():
+            changed = set_full_art_entry(changed, int(key), entry)
+        if changed != data:
+            self._write_bundle(env, asset, changed, packer)
+        return len(settings)
+
     def status(self, game_path, art_id):
         """Return live membership and whether this texture ID can be edited."""
         self.locate(game_path)
@@ -88,6 +145,7 @@ class FullArtService:
 
     def set_enabled(self, game_path, art_id, enabled, packer):
         """Re-read live data before each edit and atomically replace the bundle."""
+        settings = self.saved_settings(game_path)
         self.locate(game_path)
         env, asset, data = self._read(self.path)
         backup = self._backup_path()
@@ -106,8 +164,14 @@ class FullArtService:
             if original and not any(e[0] == art_id for e in saved_entries):
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 backup.write_bytes(set_full_art_entry(saved, art_id, original))
-        if changed == data:
-            return
+        if changed != data:
+            self._write_bundle(env, asset, changed, packer)
+        # Save even when live data already matches, so a choice can be remembered.
+        settings[str(art_id)] = list(original or entry) if enabled else None
+        self._write_settings(self._settings_path(game_path), settings)
+
+    def _write_bundle(self, env, asset, changed, packer):
+        """Verify and atomically replace a complete gate bundle."""
         asset.m_Script = changed.decode("utf-8", "surrogateescape")
         asset.save()
         payload = env.file.save(packer=packer.casefold())

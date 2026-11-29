@@ -221,6 +221,46 @@ class SourceUiTests(unittest.TestCase):
         self.assertEqual(self.config.metadata_repository, DEFAULT_METADATA_REPOSITORY)
         config_page.show_toast.assert_called()
 
+    def test_overframes_reapply_uses_current_profile_and_packer(self):
+        self.config.game_path = "example-profile"
+        self.config.packer = "lz4"
+        service = MagicMock()
+        service.saved_settings.return_value = {"50": [50, 50], "60": None}
+        service.reapply_all.return_value = 2
+        self.page.full_art_service = service
+        with patch.object(config_page, "show_confirmation_dialog", return_value=True):
+            self.page.applyOverframesButton.click()
+        service.reapply_all.assert_called_once_with("example-profile", "lz4")
+        self.assertIn("2 cards", config_page.show_toast.call_args.args[2])
+
+    def test_overframes_cancel_and_empty_choices_do_not_write(self):
+        self.config.game_path = "example-profile"
+        service = MagicMock()
+        self.page.full_art_service = service
+        service.saved_settings.return_value = {"50": [50, 50]}
+        with patch.object(
+            config_page, "show_confirmation_dialog", return_value=False
+        ) as confirm:
+            self.page.applyOverframesButton.click()
+            confirm.assert_called_once()
+            service.reapply_all.assert_not_called()
+        service.saved_settings.return_value = {}
+        with patch.object(config_page, "show_confirmation_dialog") as confirm:
+            self.page.applyOverframesButton.click()
+            confirm.assert_not_called()
+            service.reapply_all.assert_not_called()
+
+    def test_overframes_failure_is_reported_without_success(self):
+        self.config.game_path = "example-profile"
+        service = MagicMock()
+        service.saved_settings.return_value = {"50": [50, 50]}
+        service.reapply_all.side_effect = OSError("locked")
+        self.page.full_art_service = service
+        with patch.object(config_page, "show_confirmation_dialog", return_value=True):
+            self.page.applyOverframesButton.click()
+        self.assertEqual(config_page.show_toast.call_count, 1)
+        self.assertEqual(config_page.show_toast.call_args.args[2], "locked")
+
     def test_branch_change_refreshes_same_date_and_records_only_success(self):
         import test_summon_animations as fixtures
 

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressDialog,
+    QPushButton,
     QRadioButton,
     QWidget,
 )
@@ -34,6 +35,7 @@ from dialogs.simple_dialogs import show_confirmation_dialog
 from pages.models.asset_list_model import AssetListModel
 from pages.ui.config import Ui_Config
 from services.card_service import CardService
+from services.full_art_service import FullArtService
 from services.unity_service import UnityService
 from services.update_service import (
     update_sleeves,
@@ -185,6 +187,8 @@ class Config(QWidget, Ui_Config):
         self.clearButton.clicked.connect(self._delete_backups)
         self.applyTextButton.clicked.connect(self._apply_all_text_edits)
         self.restoreTextButton.clicked.connect(self._restore_all_text_edits)
+        self.applyOverframesButton.clicked.connect(self._apply_all_overframes)
+        self.locateOverframesButton.clicked.connect(self._locate_overframes)
         self.mipBox.textChanged.connect(self._set_mip_count)
         for radio in [
             self.noneButton,
@@ -208,13 +212,45 @@ class Config(QWidget, Ui_Config):
         self.gameLine.setPlaceholderText("Select Master Duel 0x000000 folder")
         self.updateLine.setPlaceholderText("No data version installed")
 
+        # Make room for framing maintenance directly below card text maintenance.
+        for index in range(self.maincontent.count() - 1, -1, -1):
+            row, column, row_span, column_span = self.maincontent.getItemPosition(index)
+            if row >= 11:
+                item = self.maincontent.takeAt(index)
+                if item.widget() is not None:
+                    self.maincontent.addWidget(
+                        item.widget(), row + 1, column, row_span, column_span
+                    )
+                elif item.layout() is not None:
+                    self.maincontent.addLayout(
+                        item.layout(), row + 1, column, row_span, column_span
+                    )
+
+        self.full_art_service = FullArtService()
+        self.applyOverframesButton = QPushButton("Reapply All", self)
+        self.applyOverframesButton.setObjectName("applyOverframesButton")
+        self.applyOverframesButton.setToolTip(
+            "Reapply saved Overframe switch settings after a game update."
+        )
+        self.locateOverframesButton = QPushButton("Locate Data", self)
+        self.locateOverframesButton.setObjectName("locateOverframesButton")
+        self.locateOverframesButton.setToolTip(
+            "Locate the game's overframe data bundle if it cannot be found automatically."
+        )
+        framing_actions = QHBoxLayout()
+        framing_actions.addWidget(self.applyOverframesButton)
+        framing_actions.addWidget(self.locateOverframesButton)
+        framing_actions.addStretch(1)
+        self.maincontent.addWidget(QLabel("Overframe Edits:", self), 11, 0)
+        self.maincontent.addLayout(framing_actions, 11, 1)
+
         sections = [
             (0, "Game Data"),
             (4, "Appearance"),
-            (9, "Card Text"),
-            (12, "Backups"),
-            (15, "Asset Build Settings"),
-            (19, "Metadata Source"),
+            (9, "Edits"),
+            (13, "Backups"),
+            (16, "Asset Build Settings"),
+            (20, "Metadata Source"),
         ]
         for index, title in sections:
             self._insert_config_section(index, title)
@@ -566,6 +602,60 @@ class Config(QWidget, Ui_Config):
         self.bgLine.setText("")
 
         self.window().set_background(None, "stretched")
+
+    def _locate_overframes(self):
+        """Validate a replacement gate location after a game update."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select overframe data bundle", APP_CONFIG.game_path or ""
+        )
+        if not path:
+            return
+        try:
+            self.full_art_service.select_path(path, APP_CONFIG.game_path)
+        except (OSError, RuntimeError, ValueError) as error:
+            show_toast(self, "Overframes", str(error), ToastPreset.ERROR_DARK)
+        else:
+            show_toast(
+                self, "Overframes", "Overframe data located.", ToastPreset.SUCCESS_DARK
+            )
+
+    def _apply_all_overframes(self):
+        """Reapply this player's saved framing choices in one batch."""
+        if not APP_CONFIG.game_path:
+            show_toast(
+                self, "Overframes", "Set the Game Path first.", ToastPreset.WARNING_DARK
+            )
+            return
+        try:
+            settings = self.full_art_service.saved_settings(APP_CONFIG.game_path)
+            if not settings:
+                show_toast(
+                    self,
+                    "Overframes",
+                    "No saved framing edits. Save choices with the Cards tab's "
+                    "Overframe switch first.",
+                    ToastPreset.WARNING_DARK,
+                )
+                return
+            if not show_confirmation_dialog(
+                f"Reapply saved framing settings to {len(settings)} cards? "
+                "Close Master Duel before continuing.",
+                True,
+            ):
+                return
+            count = self.full_art_service.reapply_all(
+                APP_CONFIG.game_path, APP_CONFIG.packer
+            )
+        except (OSError, RuntimeError, ValueError) as error:
+            logger.exception("Overframe settings could not be reapplied")
+            show_toast(self, "Overframes", str(error), ToastPreset.ERROR_DARK)
+            return
+        show_toast(
+            self,
+            "Overframes",
+            f"Reapplied framing settings for {count} cards. Reselect cards to refresh previews.",
+            ToastPreset.SUCCESS_DARK,
+        )
 
     def _apply_all_text_edits(self) -> None:
         """Applies all text edits saved in the database to the game files."""

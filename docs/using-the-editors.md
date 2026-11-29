@@ -61,7 +61,7 @@ Shared-file editors deserve extra care:
 - Wallpapers modify both a foreground and a background bundle.
 - Card text updates shared metadata bundles that affect every card.
 
-After a game update, open **Configuration**, use **Check** to refresh the app's asset data, and then reapply your mods. Saved card text can be reapplied with **Reapply All**.
+After a game update, open **Configuration**, use **Check** to refresh the app's asset data, and then reapply your mods. In **Edits**, use **Reapply All** on the **Text Edits** row for saved card text, or on the **Overframe Edits** row for saved card framing choices. Reselect cards to refresh their previews. Reapply artwork separately if needed.
 
 
 ## Summon animations

@@ -34,12 +34,26 @@ Choose or drag an image to use as the application's background. This changes onl
 
 Changes are applied immediately. A darker image usually keeps labels and controls easier to read.
 
-## Card Text
+## Edits
+
+Text and overframe maintenance controls share the **Edits** section.
+
+![Text and overframe edit controls](../assets/ui/overframes.png)
+
+### Text Edits
 
 - **Reapply All** writes every saved modded card name and description back to the current game metadata. This is useful after a game update.
 - **Restore All** writes the original names and descriptions back for every card with saved edits.
 
 Both actions can take a long time. Confirm the prompt and leave the application open until it reports completion. Restoring text in the game does not erase the saved modded values, so they can be reapplied later.
+
+### Overframe Edits
+
+**Reapply All** reapplies the framing choices saved with the Cards tab's **Overframe** switch, including normal framing choices, for the current player profile. Use it after a game update resets your card proportions. Close Master Duel first, confirm the prompt, and wait for the completion message. Artwork is handled separately.
+
+If the app cannot find the overframe data after an update, choose **Locate Data**, select the game's bundle containing the `of_card_asset` TextAsset, and retry **Reapply All**. The selected location lasts for this Configuration session. Other cards and new game framing mappings are preserved.
+
+Only choices saved since this feature was added can be reapplied. See [Overframe cards](card.md#overframe-cards) to save existing edits and learn where choices are stored.
 
 ## Backups
 
