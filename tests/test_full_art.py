@@ -146,7 +146,7 @@ class FullArtServiceTests(unittest.TestCase):
     def test_corrupt_saved_choices_leave_live_bundle_unchanged(self):
         path = self.service._settings_path(self.game_path)
         path.parent.mkdir(parents=True)
-        for payload in ('[]', '{"50": [51, 50]}', '{"50": true}', 'invalid'):
+        for payload in ("[]", '{"50": [51, 50]}', '{"50": true}', "invalid"):
             path.write_text(payload, encoding="utf-8")
             with self.assertRaises(ValueError):
                 self.service.reapply_all(self.game_path, "LZ4")

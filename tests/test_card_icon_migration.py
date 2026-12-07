@@ -69,7 +69,9 @@ class CardIconMigrationTests(unittest.TestCase):
         self.assertEqual(icon.id, 7)
         self.assertTrue(icon.favorite)
         self.assertTrue(icon.has_backup)
-        self.assertEqual((icon.width, icon.height, icon.x, icon.y), (63.8, 63.8, 355, 620))
+        self.assertEqual(
+            (icon.width, icon.height, icon.x, icon.y), (63.8, 63.8, 355, 620)
+        )
 
         self.session.add(
             models.CardIconModel(name="new", width=64, height=64, x=0, y=0)
@@ -103,4 +105,6 @@ class CardIconMigrationTests(unittest.TestCase):
         """Current databases do not need an extra metadata download."""
         run_migrations(str(self.path))
         self.session.expire_all()
-        self.assertEqual(self.session.query(models.AppConfig).one().version, "2026-09-29")
+        self.assertEqual(
+            self.session.query(models.AppConfig).one().version, "2026-09-29"
+        )
