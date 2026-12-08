@@ -101,8 +101,7 @@ class FullArtService:
                 not isinstance(entry, list)
                 or len(entry) != 2
                 or any(
-                    type(value) is not int or not 0 <= value <= 65535
-                    for value in entry
+                    type(value) is not int or not 0 <= value <= 65535 for value in entry
                 )
                 or entry[0] != art_id
             ):
