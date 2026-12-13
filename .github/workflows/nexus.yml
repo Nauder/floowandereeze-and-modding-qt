@@ -41,14 +41,28 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        VERSION="${TAG#v}"
+        # Keep the "v" prefix to match existing Nexus versions (e.g. v1.2.0)
+        VERSION="$TAG"
         ZIP="Floowandereeze.and.Modding-${VERSION}.zip"
         (cd dist && zip -9 "../$ZIP" "$ASSET")
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+        # Nexus shows changelogs as plain text: turn GitHub's generated
+        # release notes into a simple list without headings or links
+        gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body \
+          | tr -d '\r' \
+          | sed -E \
+              -e '/^#+ /d' \
+              -e '/^\*\*Full Changelog\*\*/d' \
+              -e '/made their first contribution/d' \
+              -e 's/^\* /- /' \
+              -e 's/ by @[A-Za-z0-9_.-]+(\[bot\])?//g' \
+              -e 's# in https://github\.com/[^ ]+/pull/[0-9]+##g' \
+              -e 's/\*\*//g' \
+          | sed -E '/^[[:space:]]*$/d' > changelog.txt
         {
           echo "changelog<<CHANGELOG_EOF"
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body
+          cat changelog.txt
           echo "CHANGELOG_EOF"
         } >> "$GITHUB_OUTPUT"
 
@@ -61,6 +75,7 @@ jobs:
         filename: ${{ steps.meta.outputs.zip }}
         version: ${{ steps.meta.outputs.version }}
         display_name: Floowandereeze & Modding
+        description: Standalone Windows app. Extract the zip and run Floowandereeze & Modding.exe, no install needed.
         category: main
         archive_existing_version: true
         update_mod_version: true
