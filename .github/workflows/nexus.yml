@@ -34,7 +34,17 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         mkdir dist
-        gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir dist
+        # GitHub renames uploaded assets ("Floowandereeze & Modding.exe"
+        # becomes "Floowandereeze.Modding.exe"), so match any .exe and
+        # restore the original name for the zip
+        gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.exe' --dir dist
+        shopt -s nullglob
+        exes=(dist/*.exe)
+        if [ "${#exes[@]}" -ne 1 ]; then
+          echo "::error::Expected exactly one .exe in release $TAG, found ${#exes[@]}"
+          exit 1
+        fi
+        [ "${exes[0]}" = "dist/$ASSET" ] || mv "${exes[0]}" "dist/$ASSET"
 
     - name: Prepare archive and metadata
       id: meta
