@@ -42,7 +42,7 @@ The app remembers each framing choice made with **Overframe**, including switche
 
 Framing edits made before this feature was added are not tracked. For each existing edit you want to keep, switch **Overframe** away from your desired setting and back once. Saved choices are kept under `local/full_art`, separately from image and framing backups; clearing backups does not erase them. Keep this folder when moving the app. Choices belong to the configured game profile path.
 
-If an update changes the gate bundle's location, **Locate overframe data** appears. Select the bundle containing the `of_card_asset` TextAsset from the game's `LocalData/<account>/0000` or `masterduel_Data/StreamingAssets/AssetBundle` folders. The app validates the TextAsset before using it; this selection lasts for the current Cards tab session. When the gate is unavailable, framing changes are disabled and artwork editing uses the current texture's dimensions.
+Game updates can move the gate to a new bundle; the app searches the newest small bundles for it automatically. If that is not enough, **Locate overframe data** appears: it searches all game files, and if nothing is found it lets you select the bundle containing the `of_card_asset` TextAsset from the game's `LocalData/<account>/0000` or `masterduel_Data/StreamingAssets/AssetBundle` folders. The app validates the TextAsset before using it and remembers the location for this game profile. When the gate is unavailable, framing changes are disabled and artwork editing uses the current texture's dimensions.
 
 ## Edit one card's text
 

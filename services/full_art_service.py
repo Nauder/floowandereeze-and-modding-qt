@@ -15,10 +15,15 @@ class FullArtService:
     """Use verified live TextAssets; keep the original pairs for per-card undo."""
 
     KNOWN_BUNDLES = ("22817d01", "a589d3b5")
+    # The gate is ~1.3 KB; leave generous room for many more overframe cards.
+    MAX_GATE_BUNDLE_SIZE = 64 * 1024
+    # Newest-first bundles checked automatically; about a second of work.
+    QUICK_SEARCH_LIMIT = 300
 
     def __init__(self):
         self.path = None
         self.game_path = None
+        self._searched = set()
 
     @staticmethod
     def _read(path):
@@ -38,14 +43,8 @@ class FullArtService:
                     return env, asset, data
         raise RuntimeError("The bundle does not contain the of_card_asset TextAsset.")
 
-    def locate(self, game_path):
-        """Check current and legacy locations, including shipped assets."""
-        if self.game_path != game_path:
-            self.path = None
-            self.game_path = game_path
-        if self.path is not None:
-            self._read(self.path)
-            return self.path
+    @staticmethod
+    def _roots(game_path):
         local = Path(game_path) / "0000"
         streaming = (
             Path(game_path).parent.parent
@@ -53,26 +52,104 @@ class FullArtService:
             / "StreamingAssets"
             / "AssetBundle"
         )
-        for bundle in self.KNOWN_BUNDLES:
-            for root in (local, streaming):
-                path = root / bundle[:2] / bundle
-                if path.is_file():
-                    try:
-                        self._read(path)
-                    except (OSError, ValueError, RuntimeError):
-                        continue
-                    self.path = path
-                    return path
+        return local, streaming
+
+    def _valid(self, path):
+        try:
+            self._read(path)
+        except (OSError, ValueError, RuntimeError):
+            return False
+        return True
+
+    def locate(self, game_path):
+        """Find the gate: cached, known, remembered, then a bounded search.
+
+        Game updates move of_card_asset to new bundle names, so a hard-coded
+        list alone goes stale. The bounded search keeps selecting a card fast
+        even when the data is missing; search() covers the whole install.
+        """
+        if self.game_path != game_path:
+            self.path = None
+            self.game_path = game_path
+        if self.path is not None:
+            if self._valid(self.path):
+                return self.path
+            self.path = None
+        candidates = [
+            root / bundle[:2] / bundle
+            for bundle in self.KNOWN_BUNDLES
+            for root in self._roots(game_path)
+        ]
+        remembered = self._remembered_location(game_path)
+        if remembered is not None:
+            candidates.append(remembered)
+        for path in candidates:
+            if path.is_file() and self._valid(path):
+                return self._remember(path, game_path)
+        if game_path not in self._searched:
+            # Only once per session: a miss would otherwise repeat on every card.
+            self._searched.add(game_path)
+            found = self.search(game_path, limit=self.QUICK_SEARCH_LIMIT)
+            if found is not None:
+                return found
         raise RuntimeError(
             "Overframe data could not be located. Use Locate overframe data to "
-            "select the game's of_card_asset bundle."
+            "search the game files or select the of_card_asset bundle."
         )
+
+    def search(self, game_path, limit=None):
+        """Scan small bundles, newest first, for the of_card_asset TextAsset.
+
+        The gate is a tiny bundle and is rewritten by the update that moves
+        it, so newest-first usually finds it within the first few dozen files.
+        Returns the remembered path, or None when no bundle matches.
+        """
+        candidates = []
+        for root in self._roots(game_path):
+            if not root.is_dir():
+                continue
+            for path in root.glob("*/*"):
+                try:
+                    info = path.stat()
+                except OSError:
+                    continue
+                if path.is_file() and info.st_size <= self.MAX_GATE_BUNDLE_SIZE:
+                    candidates.append((info.st_mtime, path))
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        for _, path in candidates[:limit]:
+            if self._valid(path):
+                return self._remember(path, game_path)
+        return None
 
     def select_path(self, path, game_path):
         """Validate a user-selected bundle before remembering its location."""
         self._read(path)
+        self._remember(Path(path), game_path)
+
+    @staticmethod
+    def _location_path(game_path):
+        account = sha256(str(Path(game_path).resolve()).encode()).hexdigest()[:16]
+        return Path("local") / "full_art" / f"{account}.location"
+
+    def _remembered_location(self, game_path):
+        location = self._location_path(game_path)
+        try:
+            return Path(location.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            return None
+
+    def _remember(self, path, game_path):
+        """Keep the location for this session and across restarts."""
         self.path = Path(path)
         self.game_path = game_path
+        location = self._location_path(game_path)
+        try:
+            if self._remembered_location(game_path) != self.path:
+                location.parent.mkdir(parents=True, exist_ok=True)
+                location.write_text(str(self.path), encoding="utf-8")
+        except OSError:
+            pass  # Remembering is a convenience; the located path still works.
+        return self.path
 
     def _backup_path(self):
         account = sha256(str(Path(self.game_path).resolve()).encode()).hexdigest()[:16]

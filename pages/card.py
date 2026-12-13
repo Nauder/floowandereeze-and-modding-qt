@@ -32,7 +32,7 @@ from services.card_service import CardService
 from unity.unity_utils import fetch_bundle_thumb
 from util.constants import IMAGE_FILTER, APP_CONFIG
 from util.python_utils import remove_alt_tags
-from util.ui_util import show_toast
+from util.ui_util import search_overframe_data, show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -660,6 +660,12 @@ class Card(ResponsivePageMixin, QWidget, Ui_Card):
         self._refresh_art_context()
 
     def _locate_full_art(self):
+        if search_overframe_data(self.service.full_art, APP_CONFIG.game_path):
+            show_toast(
+                self, "Overframe", "Overframe data located.", ToastPreset.SUCCESS_DARK
+            )
+            self._refresh_art_context()
+            return
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Select the of_card_asset bundle",

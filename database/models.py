@@ -52,7 +52,7 @@ class AppConfig(base):
     background_path: Mapped[str] = mapped_column(String(610), nullable=True)
     version: Mapped[str] = mapped_column(String(100), nullable=True)
     crypto_key: Mapped[str] = mapped_column(String(100), nullable=True)
-    packer: Mapped[str] = mapped_column(String(5), default="LZ4")
+    packer: Mapped[str] = mapped_column(String(5), default="lz4")
     create_backup: Mapped[bool] = mapped_column(Boolean, default=False)
     background_mode: Mapped[str] = mapped_column(String(10), default="stretched")
     asset_region: Mapped[str] = mapped_column(String(3), default="tcg")

@@ -4,8 +4,11 @@ This module provides functions for UI-related tasks like showing toasts
 and managing the application's color palette.
 """
 
+import logging
+
 from PySide6.QtGui import QPalette, QColor
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 from pyqttoast import Toast, ToastPreset
 
 
@@ -26,6 +29,21 @@ def show_toast(parent, title: str, text: str, preset: ToastPreset):
     toast.setText(text)
     toast.applyPreset(preset)
     toast.show()
+
+
+def search_overframe_data(service, game_path) -> bool:
+    """Search the install for the overframe gate with a busy cursor.
+
+    Returns True when found; the service then remembers the location.
+    """
+    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+    try:
+        return service.search(game_path) is not None
+    except OSError:
+        logging.getLogger(__name__).exception("Overframe data search failed")
+        return False
+    finally:
+        QApplication.restoreOverrideCursor()
 
 
 def get_dark_mode_palette(app=None):

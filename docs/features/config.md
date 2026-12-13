@@ -51,7 +51,7 @@ Both actions can take a long time. Confirm the prompt and leave the application 
 
 **Reapply All** reapplies the framing choices saved with the Cards tab's **Overframe** switch, including normal framing choices, for the current player profile. Use it after a game update resets your card proportions. Close Master Duel first, confirm the prompt, and wait for the completion message. Artwork is handled separately.
 
-If the app cannot find the overframe data after an update, choose **Locate Data**, select the game's bundle containing the `of_card_asset` TextAsset, and retry **Reapply All**. The selected location lasts for this Configuration session. Other cards and new game framing mappings are preserved.
+Game updates can move the overframe data to a new bundle. The app looks for it automatically; if it still cannot find it, choose **Locate Data** to search all game files, or select the bundle containing the `of_card_asset` TextAsset yourself if the search finds nothing, then retry **Reapply All**. The location is remembered for this game profile until the game moves it again. Other cards and new game framing mappings are preserved.
 
 Only choices saved since this feature was added can be reapplied. See [Overframe cards](card.md#overframe-cards) to save existing edits and learn where choices are stored.
 
