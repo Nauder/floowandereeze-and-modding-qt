@@ -485,32 +485,6 @@
            </attribute>
           </widget>
          </item>
-         <item>
-          <widget class="QRadioButton" name="lz4hcButton">
-           <property name="cursor">
-            <cursorShape>PointingHandCursor</cursorShape>
-           </property>
-           <property name="text">
-            <string>LZ4HC</string>
-           </property>
-           <attribute name="buttonGroup">
-            <string notr="true">packerButtonGroup</string>
-           </attribute>
-          </widget>
-         </item>
-         <item>
-          <widget class="QRadioButton" name="lzhamButton">
-           <property name="cursor">
-            <cursorShape>PointingHandCursor</cursorShape>
-           </property>
-           <property name="text">
-            <string>LZHAM</string>
-           </property>
-           <attribute name="buttonGroup">
-            <string notr="true">packerButtonGroup</string>
-           </attribute>
-          </widget>
-         </item>
         </layout>
        </item>
        <item row="17" column="1">

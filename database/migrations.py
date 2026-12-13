@@ -88,13 +88,15 @@ def run_migrations(db_path: str = "database.db") -> None:
             cursor.execute("UPDATE app_config SET version = NULL")
             conn.commit()
 
-        # UnityPy only accepts lowercase packer names. Databases created before
-        # the default was corrected stored "LZ4", which made every bundle write
-        # fail and left no Configuration radio button selected.
+        # UnityPy only writes "none", "lz4" and "lzma". Databases created
+        # before the default was corrected stored "LZ4", and older versions
+        # offered LZ4HC and LZHAM, which made every bundle write fail.
         if "packer" in get_columns(cursor, "app_config"):
             cursor.execute(
-                "UPDATE app_config SET packer = lower(packer) "
-                "WHERE packer IS NOT NULL AND packer != lower(packer)"
+                "UPDATE app_config SET packer = CASE "
+                "WHEN lower(packer) IN ('none', 'lzma', 'lz4') THEN lower(packer) "
+                "ELSE 'lz4' END "
+                "WHERE packer IS NULL OR packer NOT IN ('none', 'lzma', 'lz4')"
             )
             conn.commit()
 
