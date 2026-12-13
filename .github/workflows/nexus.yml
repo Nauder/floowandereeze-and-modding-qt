@@ -88,8 +88,9 @@ jobs:
         file_id: ${{ env.NEXUSMODS_FILE_ID }}
         filename: ${{ steps.meta.outputs.zip }}
         version: ${{ steps.meta.outputs.version }}
-        display_name: Floowandereeze & Modding
-        description: Standalone Windows app. Extract the zip and run Floowandereeze & Modding.exe, no install needed.
+        # Nexus only allows letters, digits, spaces and _'().- in names
+        display_name: Floowandereeze And Modding
+        description: Standalone Windows app. Extract the zip and run the .exe, no install needed.
         category: main
         archive_existing_version: true
         update_mod_version: true
