@@ -58,7 +58,7 @@ CASES = (
         "update_faces",
         models.FaceModel,
         "data/faces.parquet",
-        "key",
+        "name",
         {"key": "key", "name": "name"},
     ),
     (
@@ -251,6 +251,60 @@ class UpdateServiceTests(unittest.TestCase):
                     getattr(update_service, function)()
                 self.session.commit()
                 self.assertIs(self.session.get(model, existing_id), existing)
+
+    def test_face_keys_follow_names_when_game_update_shifts_them(self):
+        """Shifted and swapped path IDs must not collide on the unique key."""
+        token = models.FaceModel(name="Token", key=776, favorite=True)
+        effect = models.FaceModel(name="Effect", key=780, has_backup=True)
+        spell = models.FaceModel(name="Spell", key=800)
+        stale = models.FaceModel(name="Removed", key=900)
+        self.session.add_all([token, effect, spell, stale])
+        self.session.commit()
+        remote = DataFrame(
+            [
+                {"name": "Token", "key": 780},  # takes Effect's old key
+                {"name": "Effect", "key": 800},  # takes Spell's old key
+                {"name": "Spell", "key": 776},  # takes Token's old key
+                {"name": "Link", "key": 900},  # new face claims a stale key
+            ]
+        )
+        with patch.object(
+            update_service, "get_github_parquet_file", return_value=remote
+        ):
+            update_service.update_faces()
+        self.session.commit()
+        self.session.expire_all()
+        keys = {f.name: f.key for f in self.session.query(models.FaceModel)}
+        self.assertEqual(
+            {k: keys[k] for k in ("Token", "Effect", "Spell", "Link")},
+            {"Token": 780, "Effect": 800, "Spell": 776, "Link": 900},
+        )
+        self.assertLess(keys["Removed"], 0)
+        self.assertTrue(token.favorite)
+        self.assertTrue(effect.has_backup)
+
+    def test_card_icon_coordinates_are_whole_pixels(self):
+        """Sub-pixel atlas rectangles are rounded for Pillow."""
+        remote = DataFrame(
+            [
+                {
+                    "name": "GUI_T_Icon1_Type11",
+                    "x": 272.076111,
+                    "y": 487.076134,
+                    "width": 62.847755,
+                    "height": 62.847755,
+                }
+            ]
+        )
+        with patch.object(
+            update_service, "get_github_parquet_file", return_value=remote
+        ):
+            update_service.update_card_icons()
+        self.session.commit()
+        icon = self.session.query(models.CardIconModel).one()
+        values = (icon.x, icon.y, icon.width, icon.height)
+        self.assertEqual(values, (272, 487, 63, 63))
+        self.assertTrue(all(type(value) is int for value in values))
 
 
 if __name__ == "__main__":

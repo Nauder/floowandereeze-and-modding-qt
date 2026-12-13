@@ -63,7 +63,7 @@ from util.python_utils import (
     get_instances_of_subclasses,
     is_valid_game_path,
 )
-from util.ui_util import show_toast
+from util.ui_util import search_overframe_data, show_toast
 from widgets.ux import set_button_roles
 
 logger = logging.getLogger(__name__)
@@ -235,7 +235,8 @@ class Config(QWidget, Ui_Config):
         self.locateOverframesButton = QPushButton("Locate Data", self)
         self.locateOverframesButton.setObjectName("locateOverframesButton")
         self.locateOverframesButton.setToolTip(
-            "Locate the game's overframe data bundle if it cannot be found automatically."
+            "Search the game files for the overframe data bundle, or select it "
+            "manually if the search finds nothing."
         )
         framing_actions = QHBoxLayout()
         framing_actions.addWidget(self.applyOverframesButton)
@@ -604,7 +605,17 @@ class Config(QWidget, Ui_Config):
         self.window().set_background(None, "stretched")
 
     def _locate_overframes(self):
-        """Validate a replacement gate location after a game update."""
+        """Find, or let the player select, the gate after a game update."""
+        if not APP_CONFIG.game_path:
+            show_toast(
+                self, "Overframes", "Set the Game Path first.", ToastPreset.WARNING_DARK
+            )
+            return
+        if search_overframe_data(self.full_art_service, APP_CONFIG.game_path):
+            show_toast(
+                self, "Overframes", "Overframe data located.", ToastPreset.SUCCESS_DARK
+            )
+            return
         path, _ = QFileDialog.getOpenFileName(
             self, "Select overframe data bundle", APP_CONFIG.game_path or ""
         )

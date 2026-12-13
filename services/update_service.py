@@ -214,13 +214,28 @@ def update_cards() -> None:
 
 
 def update_faces() -> None:
-    """Refresh face names by their asset key, keeping local state."""
-    _merge_metadata(
-        FaceModel,
-        get_github_parquet_file("data/faces.parquet"),
-        "key",
-        {"key": "key", "name": "name"},
-    )
+    """Refresh face keys by name, keeping local state.
+
+    Keys are Unity path IDs inside data.unity3d and shift when the game
+    updates, while names stay stable. Both columns are unique, so release
+    every key that is about to move or be claimed before applying the new
+    ones; otherwise the flush can collide with a key still held by another row.
+    """
+    remote_data = get_github_parquet_file("data/faces.parquet")
+    if len(remote_data):
+        remote_keys = dict(zip(remote_data["name"], remote_data["key"]))
+        claimed = set(remote_keys.values())
+        moving = [
+            face
+            for face in session.query(FaceModel).all()
+            if face.key != remote_keys.get(face.name, face.key)
+            or (face.name not in remote_keys and face.key in claimed)
+        ]
+        for face in moving:
+            face.key = -face.id
+        if moving:
+            session.flush()
+    _merge_metadata(FaceModel, remote_data, "name", {"name": "name", "key": "key"})
 
 
 def update_wallpapers() -> None:
@@ -308,10 +323,21 @@ def update_coins() -> None:
 
 
 def update_card_icons() -> None:
-    """Refresh card icon atlas coordinates by name, keeping local state."""
+    """Refresh card icon atlas coordinates by name, keeping local state.
+
+    The ETL exports sub-pixel sprite rectangles; Pillow needs whole pixels.
+    """
+    remote_data = get_github_parquet_file("data/card_icons.parquet")
+    coordinates = [c for c in ("x", "y", "width", "height") if c in remote_data]
+    if len(remote_data) and coordinates:
+        remote_data = remote_data.copy()
+        # Half-up, matching SQLite ROUND() in the startup migration.
+        remote_data[coordinates] = (
+            (remote_data[coordinates] + 0.5).floordiv(1).astype(int)
+        )
     _merge_metadata(
         CardIconModel,
-        get_github_parquet_file("data/card_icons.parquet"),
+        remote_data,
         "name",
         {"name": "name", "x": "x", "y": "y", "width": "width", "height": "height"},
     )

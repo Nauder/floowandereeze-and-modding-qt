@@ -69,9 +69,7 @@ class CardIconMigrationTests(unittest.TestCase):
         self.assertEqual(icon.id, 7)
         self.assertTrue(icon.favorite)
         self.assertTrue(icon.has_backup)
-        self.assertEqual(
-            (icon.width, icon.height, icon.x, icon.y), (63.8, 63.8, 355, 620)
-        )
+        self.assertEqual((icon.width, icon.height, icon.x, icon.y), (64, 64, 355, 620))
 
         self.session.add(
             models.CardIconModel(name="new", width=64, height=64, x=0, y=0)
@@ -100,6 +98,41 @@ class CardIconMigrationTests(unittest.TestCase):
         self.session.expire_all()
         self.assertEqual(config.version, "2026-10-25")
         self.assertEqual((icon.width, icon.height, icon.x, icon.y), (64, 65, 100, 200))
+
+    def test_float_coordinates_become_whole_pixels(self):
+        """Coordinates saved by older versions are rounded on startup."""
+        with self.engine.begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO card_icon (name, favorite, has_backup, width, height, x, y)"
+                " VALUES ('icon', 1, 0, 62.847755, 62.847755, 272.076111, 485.5)"
+            )
+        run_migrations(str(self.path))
+        with self.engine.connect() as connection:
+            row = connection.exec_driver_sql(
+                "SELECT typeof(x), x, y, width, height, favorite FROM card_icon"
+            ).one()
+        self.assertEqual(tuple(row), ("integer", 272, 486, 63, 63, 1))
+
+    def test_uppercase_packer_is_normalized(self):
+        """Databases created with the old "LZ4" default can write bundles."""
+        config = self.session.query(models.AppConfig).one()
+        config.packer = "LZ4"
+        self.session.commit()
+        run_migrations(str(self.path))
+        self.session.expire_all()
+        self.assertEqual(self.session.query(models.AppConfig).one().packer, "lz4")
+
+    def test_new_config_defaults_to_lowercase_packer(self):
+        """The model default must be a packer name UnityPy accepts."""
+        self.session.add(models.AppConfig())
+        self.session.commit()
+        self.assertEqual(
+            self.session.query(models.AppConfig)
+            .order_by(models.AppConfig.id.desc())
+            .first()
+            .packer,
+            "lz4",
+        )
 
     def test_current_schema_does_not_force_refresh(self):
         """Current databases do not need an extra metadata download."""

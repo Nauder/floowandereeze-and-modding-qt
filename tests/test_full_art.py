@@ -183,3 +183,83 @@ class FullArtServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FullArtLocationTests(unittest.TestCase):
+    """Game updates move the gate; it must be found again and remembered."""
+
+    GATE = b"GATE"
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        previous = os.getcwd()
+        os.chdir(self.temporary.name)
+        self.addCleanup(os.chdir, previous)
+        self.game_path = str(Path("game").resolve())
+        self.local = Path(self.game_path) / "0000"
+
+        def load(payload):
+            if not payload.startswith(self.GATE):
+                return SimpleNamespace(objects=[])
+            asset = SimpleNamespace(
+                m_Name="of_card_asset",
+                m_Script=payload[len(self.GATE) :].decode("utf-8", "surrogateescape"),
+                save=lambda: None,
+            )
+            return SimpleNamespace(
+                objects=[
+                    SimpleNamespace(
+                        type=SimpleNamespace(name="TextAsset"), read=lambda: asset
+                    )
+                ]
+            )
+
+        patcher = patch("services.full_art_service.unity_load", side_effect=load)
+        self.load = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def bundle(self, name, payload, age=0):
+        path = self.local / name[:2] / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+        stamp = 1_800_000_000 - age
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def test_relocated_gate_is_found_newest_first_and_remembered(self):
+        for index in range(20):
+            self.bundle(f"{index:02x}old0000", b"other", age=1000 + index)
+        moved = self.bundle("99f84cce", self.GATE + pairs((1, 0)))
+        self.bundle("aa000000", b"x" * (FullArtService.MAX_GATE_BUNDLE_SIZE + 1))
+        self.assertEqual(FullArtService().locate(self.game_path), moved)
+        # Newest first: the moved gate is checked before the older bundles.
+        self.assertEqual(self.load.call_count, 1)
+
+        self.load.reset_mock()
+        self.assertEqual(FullArtService().locate(self.game_path), moved)
+        self.assertEqual(self.load.call_count, 1)  # remembered, no search
+
+    def test_stale_location_falls_back_to_search(self):
+        first = self.bundle("11111111", self.GATE + pairs((1, 0)))
+        service = FullArtService()
+        self.assertEqual(service.locate(self.game_path), first)
+        first.write_bytes(b"other")
+        second = self.bundle("22222222", self.GATE + pairs((1, 0)))
+        self.assertEqual(FullArtService().locate(self.game_path), second)
+        self.assertEqual(service.locate(self.game_path), second)
+
+    def test_quick_search_is_bounded_and_runs_once_per_session(self):
+        for index in range(FullArtService.QUICK_SEARCH_LIMIT + 5):
+            self.bundle(f"{index:08x}", b"other", age=index)
+        gate = self.bundle("ffffffff", self.GATE + pairs((1, 0)), age=10**6)
+        service = FullArtService()
+        with self.assertRaises(RuntimeError):
+            service.locate(self.game_path)
+        self.load.reset_mock()
+        with self.assertRaises(RuntimeError):
+            service.locate(self.game_path)
+        self.load.assert_not_called()
+        # The explicit search covers everything and is then remembered.
+        self.assertEqual(service.search(self.game_path), gate)
+        self.assertEqual(service.locate(self.game_path), gate)

@@ -88,6 +88,29 @@ def run_migrations(db_path: str = "database.db") -> None:
             cursor.execute("UPDATE app_config SET version = NULL")
             conn.commit()
 
+        # UnityPy only accepts lowercase packer names. Databases created before
+        # the default was corrected stored "LZ4", which made every bundle write
+        # fail and left no Configuration radio button selected.
+        if "packer" in get_columns(cursor, "app_config"):
+            cursor.execute(
+                "UPDATE app_config SET packer = lower(packer) "
+                "WHERE packer IS NOT NULL AND packer != lower(packer)"
+            )
+            conn.commit()
+
+        # Atlas coordinates are sub-pixel floats in the ETL data, but Pillow
+        # needs whole pixels to crop, resize and paste card icons.
+        columns = get_columns(cursor, "card_icon")
+        coordinates = [c for c in ("x", "y", "width", "height") if c in columns]
+        if coordinates:
+            cursor.execute(
+                "UPDATE card_icon SET "
+                + ", ".join(f"{c} = CAST(ROUND({c}) AS INTEGER)" for c in coordinates)
+                + " WHERE "
+                + " OR ".join(f"typeof({c}) = 'real'" for c in coordinates)
+            )
+            conn.commit()
+
         # New tables are additive and preserve existing assets and local edits.
         from database.models import SummonAnimationAssetModel, SummonAnimationEditModel
         from sqlalchemy.schema import CreateTable
