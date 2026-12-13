@@ -1,0 +1,67 @@
+name: Upload to Nexus Mods
+
+# Runs when a release draft created by release.yml is published on GitHub.
+# (Releases created with GITHUB_TOKEN don't trigger workflows, but publishing
+# the draft by hand does.) Can also be run manually to retry an upload.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to upload (e.g. v1.3.0)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    # Pre-releases (beta tags) stay on GitHub only
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      ASSET: Floowandereeze & Modding.exe
+      # Public Nexus Mods identifiers (not secrets)
+      NEXUSMODS_MOD_ID: '18348100288884'   # Unique Mod ID
+      NEXUSMODS_FILE_ID: '839134'          # File ID of the main file
+
+    steps:
+    - name: Download release asset
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        mkdir dist
+        gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir dist
+
+    - name: Prepare archive and metadata
+      id: meta
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        VERSION="${TAG#v}"
+        ZIP="Floowandereeze.and.Modding-${VERSION}.zip"
+        (cd dist && zip -9 "../$ZIP" "$ASSET")
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+        {
+          echo "changelog<<CHANGELOG_EOF"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body
+          echo "CHANGELOG_EOF"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Upload to Nexus Mods
+      uses: Nexus-Mods/upload-action@v1.0.0-beta.11
+      with:
+        api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+        mod_id: ${{ env.NEXUSMODS_MOD_ID }}
+        file_id: ${{ env.NEXUSMODS_FILE_ID }}
+        filename: ${{ steps.meta.outputs.zip }}
+        version: ${{ steps.meta.outputs.version }}
+        display_name: Floowandereeze & Modding
+        category: main
+        archive_existing_version: true
+        update_mod_version: true
+        changelog: ${{ steps.meta.outputs.changelog }}
