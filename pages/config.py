@@ -194,8 +194,6 @@ class Config(QWidget, Ui_Config):
             self.noneButton,
             self.lzmaButton,
             self.lz4Button,
-            self.lz4hcButton,
-            self.lzhamButton,
         ]:
             radio.toggled.connect(lambda checked, r=radio: self._set_packer(r))
 
@@ -421,8 +419,6 @@ class Config(QWidget, Ui_Config):
             self.noneButton,
             self.lzmaButton,
             self.lz4Button,
-            self.lz4hcButton,
-            self.lzhamButton,
         ]:
             if radio.objectName().startswith(APP_CONFIG.packer or "lz4"):
                 radio.setChecked(True)

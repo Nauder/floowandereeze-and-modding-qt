@@ -289,7 +289,7 @@ class SummonAnimationService:
         self,
         installation,
         rows,
-        packer="LZ4",
+        packer="lz4",
         backup_root="backups",
         loader=None,
         running=None,

@@ -122,6 +122,23 @@ class CardIconMigrationTests(unittest.TestCase):
         self.session.expire_all()
         self.assertEqual(self.session.query(models.AppConfig).one().packer, "lz4")
 
+    def test_unsupported_packers_fall_back_to_lz4(self):
+        """LZ4HC and LZHAM cannot write bundles, so they become LZ4."""
+        config = self.session.query(models.AppConfig).one()
+        for stored, expected in (
+            ("lz4hc", "lz4"),
+            ("LZHAM", "lz4"),
+            ("LZMA", "lzma"),
+            ("none", "none"),
+        ):
+            with self.subTest(stored=stored):
+                config.packer = stored
+                self.session.commit()
+                run_migrations(str(self.path))
+                self.session.expire_all()
+                config = self.session.query(models.AppConfig).one()
+                self.assertEqual(config.packer, expected)
+
     def test_new_config_defaults_to_lowercase_packer(self):
         """The model default must be a packer name UnityPy accepts."""
         self.session.add(models.AppConfig())

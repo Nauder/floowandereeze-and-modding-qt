@@ -67,7 +67,7 @@ Bulk restore and clear operations ask for confirmation. Backups consume local di
 
 ### Packer
 
-The packer controls compression when the app saves modified Unity bundles. Available choices are None, LZMA, LZ4, LZ4HC, and LZHAM. LZ4 is the default and is the safest choice unless you have a specific compatibility or size requirement.
+The packer controls compression when the app saves modified Unity bundles. Available choices are None, LZMA, and LZ4. LZ4 is the default and is the safest choice unless you have a specific compatibility or size requirement.
 
 ### Mipmap Count
 

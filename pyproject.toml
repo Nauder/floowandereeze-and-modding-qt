@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "altgraph==0.17.4",
+    "av>=16.0.0",
     "black>=26.10.1",
     "brotli>=1.2.1",
     "certifi==2026.10.18",
