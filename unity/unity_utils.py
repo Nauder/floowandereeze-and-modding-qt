@@ -11,8 +11,7 @@ from sqlalchemy.orm import Mapped
 
 from database.models import FieldModel
 from util.constants import FILE, APP_CONFIG
-from util.enums import FieldCoordinates
-from util.image_utils import slugify, convert_to_png
+from util.image_utils import slugify, convert_to_png, field_board_box
 
 
 def prepare_environment(miss: bool, bundle: str) -> str:
@@ -376,18 +375,9 @@ def fetch_field_thumb(field: FieldModel) -> QtGui.QIcon | None:
 
                 img: Image.Image = data.image
 
-                if not field.bottom:
-                    if field.flipped:
-                        img_field = img.crop(FieldCoordinates.FLIPPED.value).rotate(180)
-                    else:
-                        img_field = img.crop(FieldCoordinates.TOP.value)
-                else:
-                    if field.flipped:
-                        img_field = img.crop(
-                            FieldCoordinates.BOTTOM_FLIPPED.value
-                        ).rotate(180)
-                    else:
-                        img_field = img.crop(FieldCoordinates.BOTTOM.value)
+                img_field = img.crop(field_board_box(field, img.size))
+                if field.flipped:
+                    img_field = img_field.rotate(180)
 
                 img_field.thumbnail((900, img_field.size[1]), Image.Resampling.LANCZOS)
                 img = img_field

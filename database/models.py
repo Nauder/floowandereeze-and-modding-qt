@@ -7,7 +7,15 @@ including configuration, card data, and various UI assets.
 from typing import ClassVar
 
 from PySide6.QtGui import QIcon
-from sqlalchemy import String, Integer, Boolean, LargeBinary, Text, UniqueConstraint
+from sqlalchemy import (
+    String,
+    Integer,
+    Boolean,
+    Float,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.objects import base, engine
@@ -219,6 +227,8 @@ class FieldModel(UnityAsset, base):
     Stores information about field assets including:
     - bundle identifier
     - position flags (bottom, flipped)
+    - the board rectangle detected by the ETL, as fractions of the texture
+      size (left, top, right, bottom; null when it was not detected)
     - thumbnail icon
     """
 
@@ -227,6 +237,10 @@ class FieldModel(UnityAsset, base):
     bundle: Mapped[str] = mapped_column(String(8), unique=True)
     bottom: Mapped[bool] = mapped_column(Boolean, default=False)
     flipped: Mapped[bool] = mapped_column(Boolean, default=False)
+    board_left: Mapped[float | None] = mapped_column(Float, nullable=True)
+    board_top: Mapped[float | None] = mapped_column(Float, nullable=True)
+    board_right: Mapped[float | None] = mapped_column(Float, nullable=True)
+    board_bottom: Mapped[float | None] = mapped_column(Float, nullable=True)
     thumb: QIcon = QIcon()
 
 

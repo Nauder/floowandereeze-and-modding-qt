@@ -24,6 +24,7 @@ from database.models import (
     CoinModel,
 )
 from database.objects import session
+from util.enums import FIELD_BOARD_EDGES
 from util.metadata_source import (
     DEFAULT_METADATA_REPOSITORY,
     DEFAULT_METADATA_BRANCH,
@@ -254,13 +255,21 @@ def update_wallpapers() -> None:
 
 
 def update_fields() -> None:
-    """Refresh field orientation metadata by bundle, keeping local state."""
-    _merge_metadata(
-        FieldModel,
-        get_github_parquet_file("data/fields.parquet"),
-        "bundle",
-        {"bundle": "bundle", "flipped": "flipped", "bottom": "bottom"},
-    )
+    """Refresh field orientation and board metadata by bundle, keeping local state.
+
+    Older metadata has no board rectangle columns; missing values are stored
+    as null so replacement falls back to the fixed crop areas.
+    """
+    remote_data = get_github_parquet_file("data/fields.parquet")
+    columns = {"bundle": "bundle", "flipped": "flipped", "bottom": "bottom"}
+    edges = [edge for edge in FIELD_BOARD_EDGES if edge in remote_data.columns]
+    if edges:
+        remote_data = remote_data.copy()
+        for edge in edges:
+            values = remote_data[edge].astype(object)
+            remote_data[edge] = values.where(values.notna(), None)
+            columns[edge] = edge
+    _merge_metadata(FieldModel, remote_data, "bundle", columns)
 
 
 def update_icons() -> None:
