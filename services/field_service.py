@@ -8,8 +8,7 @@ from unity.unity_utils import prepare_environment
 from UnityPy import load as unity_load
 
 from util.constants import APP_CONFIG
-from util.enums import FieldCoordinates
-from util.image_utils import convert_image, paste_scaled_image
+from util.image_utils import convert_image, field_board_box, paste_scaled_image
 
 
 class FieldService(UnityService):
@@ -45,24 +44,10 @@ class FieldService(UnityService):
                         else convert_image(self.image_path)
                     )
 
-                    if not field.bottom:
-                        if field.flipped:
-                            img_field = paste_scaled_image(
-                                data.image, img, FieldCoordinates.FLIPPED.value
-                            )
-                        else:
-                            img_field = paste_scaled_image(
-                                data.image, img, FieldCoordinates.TOP.value
-                            )
-                    else:
-                        if field.flipped:
-                            img_field = paste_scaled_image(
-                                data.image, img, FieldCoordinates.BOTTOM_FLIPPED.value
-                            )
-                        else:
-                            img_field = paste_scaled_image(
-                                data.image, img, FieldCoordinates.BOTTOM.value
-                            )
+                    texture = data.image
+                    img_field = paste_scaled_image(
+                        texture, img, field_board_box(field, texture.size)
+                    )
 
                     data.m_Width, data.m_Height = img_field.size
 

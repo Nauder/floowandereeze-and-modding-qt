@@ -22,6 +22,7 @@ from pages.config import Config
 from pages.face import Face
 from pages.field import Field
 from pages.icon import Icon
+from pages.music import Music
 from pages.sleeve import Sleeve
 from pages.summon_animation import SummonAnimation
 from pages.ui.main_window import Ui_MainWindow
@@ -92,6 +93,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 Coin,
                 DeckBox,
                 SummonAnimation,
+                Music,
             ]
 
             # Always load the Config page first
@@ -149,6 +151,10 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                     "Wait for the animation operation to finish before closing."
                 )
                 return
+        for page in self.findChildren(Music):
+            if page.is_busy():
+                event.ignore()
+                return
         super().closeEvent(event)
 
     def _connect_menu_callbacks(self) -> None:
@@ -185,6 +191,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.actioncoin_button,
             self.actiondeck_box_button,
             self.actionsummon_animation_button,
+            self.actionmusic_button,
             self.actionbackups_button,
         ]
         labels = [
@@ -200,6 +207,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             "Coins",
             "Deck Boxes",
             "Summons",
+            "Music",
             "Backups",
         ]
         action_group = QtGui.QActionGroup(self)

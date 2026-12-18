@@ -1,10 +1,13 @@
 import io
+from math import isfinite
 
 from unicodedata import normalize
 from PIL import Image, ImageChops, ImageOps, ImageDraw
 from re import sub
 
 import numpy as np
+
+from util.enums import FIELD_BOARD_EDGES, FIELD_TEXTURE_SIZE, FieldCoordinates
 
 
 def add_sleeve_border(image: Image.Image, color: str) -> Image.Image:
@@ -251,3 +254,46 @@ def paste_scaled_image(bg_image, fg_image, bounding_box) -> Image.Image:
     bg_image.paste(fg_resized, (left, upper), fg_mask)
 
     return bg_image
+
+
+def field_board_box(field, size: tuple[int, int]) -> tuple[int, int, int, int]:
+    """
+    Returns the pixel area of a field texture that holds the duel board.
+
+    Uses the board rectangle detected by the ETL when the field has one, so
+    any texture resolution and board position is covered. Otherwise falls
+    back to the fixed crop area for the field's layout, scaled to the texture.
+
+    :param field: Field with ``bottom``, ``flipped`` and ``board_*`` attributes.
+    :param size: Texture (width, height) in pixels.
+    :returns: Tuple (left, upper, right, lower) in pixels.
+    """
+    width, height = size
+    edges = [getattr(field, edge, None) for edge in FIELD_BOARD_EDGES]
+    if all(edge is not None and isfinite(edge) for edge in edges):
+        left, top, right, bottom = edges
+        box = (
+            max(0, min(width, round(left * width))),
+            max(0, min(height, round(top * height))),
+            max(0, min(width, round(right * width))),
+            max(0, min(height, round(bottom * height))),
+        )
+        if box[0] < box[2] and box[1] < box[3]:
+            return box
+
+    if field.bottom:
+        preset = (
+            FieldCoordinates.BOTTOM_FLIPPED
+            if field.flipped
+            else FieldCoordinates.BOTTOM
+        )
+    else:
+        preset = FieldCoordinates.FLIPPED if field.flipped else FieldCoordinates.TOP
+    left, top, right, bottom = preset.value
+    scale_x, scale_y = width / FIELD_TEXTURE_SIZE, height / FIELD_TEXTURE_SIZE
+    return (
+        round(left * scale_x),
+        round(top * scale_y),
+        round(right * scale_x),
+        round(bottom * scale_y),
+    )

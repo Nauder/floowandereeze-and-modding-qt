@@ -12,6 +12,13 @@ class FieldCoordinates(Enum):
     BOTTOM = (0, 1024, 2048, 1736)
 
 
+# Size of the field textures the FieldCoordinates were measured on.
+FIELD_TEXTURE_SIZE = 2048
+
+# Board rectangle detected by the ETL, as fractions of the texture size.
+FIELD_BOARD_EDGES = ("board_left", "board_top", "board_right", "board_bottom")
+
+
 class IconSize(Enum):
     """
     Sizes of the different resolutions of the player icon, in pixels.

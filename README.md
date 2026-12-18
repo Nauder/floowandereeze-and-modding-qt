@@ -36,6 +36,7 @@ A modding tool for Yu-Gi-Oh! Master Duel, built with PySide6 (Qt6) for Windows. 
   - Home Background
   - Home Wallpaper
   - Player Icon
+- Background music replacement with previews and custom loop points
 - Card name and description editing
 - Customizable compression and mipmap count for created assets
 
@@ -63,6 +64,8 @@ For end-user documentation, refer to the [documentation](https://nauder.github.i
     .venv\Scripts\activate
     ```
 
+    On Linux, activate it with `source .venv/bin/activate` instead.
+
 3. Install dependencies:
 
     ```bash
@@ -88,6 +91,8 @@ This script will:
 - Activate the virtual environment
 - Compile Qt UI files and resources using `build_qt.ps1`
 - Launch the application
+
+On Linux, run `./dev.sh` instead (see [Linux scripts](#linux-scripts)).
 
 Note: The `build_qt.ps1` script is used to:
 
@@ -122,7 +127,9 @@ floo-qt/
 ├── requirements.txt  # Python dependencies
 ├── build.ps1         # Build script for executable
 ├── build_qt.ps1      # Qt UI compilation script
-└── dev.ps1           # Development environment script
+├── dev.ps1           # Development environment script
+├── run_tests.ps1     # Lint and formatting checks
+└── *.sh              # Linux equivalents of the PowerShell scripts
 ```
 
 ## Development
@@ -149,6 +156,21 @@ This script will:
 2. Create a single-file executable using PyInstaller
 3. Include necessary dependencies and UnityPy assets
 4. Generate the executable in the `dist` directory
+
+## Linux scripts
+
+Each PowerShell script has a Bash equivalent, for developing and testing on Linux:
+
+| Windows | Linux | Purpose |
+|---|---|---|
+| `.\dev.ps1` | `./dev.sh` | Compile the UI and start the application |
+| `.\build_qt.ps1` | `./build_qt.sh` | Compile Qt resources and `.ui` files into `pages/ui/` |
+| `.\run_tests.ps1` | `./run_tests.sh` | Run pylint and the black formatting check |
+| `.\build.ps1` | `./build.sh` | Build a single-file Linux executable in `dist/` |
+
+The Linux scripts activate `.venv` themselves unless a virtual environment is already active.
+`./run_tests.sh` exits with an error if either check fails. `./build.sh` leaves out the `.ico`
+icon, which PyInstaller only applies to Windows builds.
 
 ## License
 

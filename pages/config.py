@@ -1,10 +1,10 @@
 from datetime import datetime
 import logging
-import os
 from threading import Thread
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QFileDialog,
     QFrame,
@@ -28,15 +28,15 @@ from database.models import (
     CardIconModel,
     CoinModel,
     DeckBoxModel,
+    MusicModel,
     SummonAnimationAssetModel,
 )
 from dialogs.game_path_select_dialog import GamePathSelectDialog
 from dialogs.simple_dialogs import show_confirmation_dialog
-from pages.models.asset_list_model import AssetListModel
 from pages.ui.config import Ui_Config
 from services.card_service import CardService
 from services.full_art_service import FullArtService
-from services.unity_service import UnityService
+from services.restore_service import restore_all
 from services.update_service import (
     update_sleeves,
     update_cards,
@@ -50,6 +50,7 @@ from services.update_service import (
     update_card_metadata,
     update_coins,
     update_summon_animations,
+    update_music,
 )
 from util.constants import APP_CONFIG, IMAGE_FILTER
 from util.metadata_source import (
@@ -60,7 +61,6 @@ from util.metadata_source import (
 )
 from util.python_utils import (
     find_steam_master_duel_paths,
-    get_instances_of_subclasses,
     is_valid_game_path,
 )
 from util.ui_util import search_overframe_data, show_toast
@@ -123,26 +123,26 @@ class Config(QWidget, Ui_Config):
                 break
 
     def restore_all_asset_changes(self) -> None:
-        count = 0
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            result = restore_all()
+        finally:
+            QApplication.restoreOverrideCursor()
 
-        for service, model in self._get_services_and_models():
-            backups_path = os.path.join("backups", service.subfolder)
-
-            if os.path.exists(backups_path):
-                for filename in os.listdir(backups_path):
-                    file_path = os.path.join(backups_path, filename)
-
-                    if os.path.isfile(file_path):
-                        service.bundle = filename.replace(".png", "")
-                        count += 1 if service.restore_asset() else 0
-
-            model.refresh()
+        message = f"{result.restored} assets have been restored successfully"
+        problems = result.failed + result.unmatched
+        if problems:
+            shown = ", ".join(problems[:3])
+            more = f" and {len(problems) - 3} more" if len(problems) > 3 else ""
+            message += f". Could not restore {shown}{more}; see the log."
+        for name in result.unmatched:
+            logger.warning("Backup %s does not match any known asset", name)
 
         show_toast(
             self,
             "Backups",
-            f"{count} assets have been restored successfully",
-            ToastPreset.SUCCESS_DARK,
+            message,
+            ToastPreset.WARNING_DARK if problems else ToastPreset.SUCCESS_DARK,
         )
 
     def delete_backups(self) -> None:
@@ -164,13 +164,6 @@ class Config(QWidget, Ui_Config):
             f"{count} backups have been deleted successfully",
             ToastPreset.SUCCESS_DARK,
         )
-
-    def _get_services_and_models(self):
-        # This returns the matching service per model while the naming standard holds.
-        services: list[UnityService] = get_instances_of_subclasses(UnityService)
-        models: list[AssetListModel] = get_instances_of_subclasses(AssetListModel)
-
-        return zip(services, models)
 
     def _connect_callbacks(self):
         self.gameButton.clicked.connect(self._get_game_path)
@@ -507,6 +500,7 @@ class Config(QWidget, Ui_Config):
             not local
             or APP_CONFIG.metadata_last_source != source
             or session.query(SummonAnimationAssetModel.id).first() is None
+            or session.query(MusicModel.id).first() is None
             or names_missing
             or ocg_data_missing
             or datetime.strptime(local.strip(), "%Y-%m-%d").date()
@@ -524,6 +518,7 @@ class Config(QWidget, Ui_Config):
                 ("card metadata", update_card_metadata),
                 ("coins", update_coins),
                 ("summon animations", update_summon_animations),
+                ("music", update_music),
             ]
 
             # Create progress dialog

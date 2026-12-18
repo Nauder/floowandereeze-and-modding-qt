@@ -88,6 +88,22 @@ def run_migrations(db_path: str = "database.db") -> None:
             cursor.execute("UPDATE app_config SET version = NULL")
             conn.commit()
 
+        # Fields gained the board rectangle detected by the ETL. Reset the
+        # saved metadata version so the next Check downloads the rectangles.
+        columns = get_columns(cursor, "field")
+        missing_edges = [
+            name
+            for name in ("board_left", "board_top", "board_right", "board_bottom")
+            if name not in columns
+        ]
+        if columns and missing_edges:
+            logger.info("Migrating database: Adding field board rectangles")
+            cursor.execute("BEGIN")
+            for name in missing_edges:
+                cursor.execute(f"ALTER TABLE field ADD COLUMN {name} FLOAT")
+            cursor.execute("UPDATE app_config SET version = NULL")
+            conn.commit()
+
         # UnityPy only writes "none", "lz4" and "lzma". Databases created
         # before the default was corrected stored "LZ4", and older versions
         # offered LZ4HC and LZHAM, which made every bundle write fail.
@@ -114,11 +130,15 @@ def run_migrations(db_path: str = "database.db") -> None:
             conn.commit()
 
         # New tables are additive and preserve existing assets and local edits.
-        from database.models import SummonAnimationAssetModel, SummonAnimationEditModel
+        from database.models import (
+            MusicModel,
+            SummonAnimationAssetModel,
+            SummonAnimationEditModel,
+        )
         from sqlalchemy.schema import CreateTable
         from sqlalchemy.dialects.sqlite import dialect
 
-        for model in (SummonAnimationAssetModel, SummonAnimationEditModel):
+        for model in (SummonAnimationAssetModel, SummonAnimationEditModel, MusicModel):
             cursor.execute(
                 str(
                     CreateTable(model.__table__, if_not_exists=True).compile(

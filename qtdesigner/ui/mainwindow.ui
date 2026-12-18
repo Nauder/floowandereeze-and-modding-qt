@@ -132,6 +132,7 @@ QPushButton:hover {
    <addaction name="actioncoin_button"/>
    <addaction name="actiondeck_box_button"/>
    <addaction name="actionsummon_animation_button"/>
+   <addaction name="actionmusic_button"/>
   </widget>
   <action name="actionconfig_button">
    <property name="icon">
@@ -326,6 +327,24 @@ QPushButton:hover {
    <property name="icon"><iconset resource="../resources.qrc"><normaloff>:/ui/images/animation.png</normaloff>:/ui/images/animation.png</iconset></property>
    <property name="text"><string>Summon Animations</string></property>
    <property name="checkable"><bool>true</bool></property>
+  </action>
+  <action name="actionmusic_button">
+   <property name="icon">
+    <iconset resource="../resources.qrc">
+     <normaloff>:/ui/images/music.png</normaloff>:/ui/images/music.png</iconset>
+   </property>
+   <property name="text">
+    <string>Music</string>
+   </property>
+   <property name="toolTip">
+    <string>Music</string>
+   </property>
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
   </action>
  </widget>
  <customwidgets>
