@@ -29,6 +29,7 @@ PAGES = (
     "coin",
     "deck_box",
     "summon-animation",
+    "music",
     "backups",
 )
 
@@ -325,6 +326,7 @@ def capture(args, sandbox):
                     "wallpaper": ("wallpaperView", "_on_wallpaper_clicked"),
                     "coin": ("coinsView", "_on_coin_clicked"),
                     "deck_box": ("deck_boxesView", "_on_deck_box_clicked"),
+                    "music": ("musicView", "_on_track_clicked"),
                 }[name]
                 if name == "card":
                     page.searchEdit.setText(args.card_search)
@@ -377,7 +379,11 @@ def capture(args, sandbox):
                     or str(asset.id)
                 )
                 settle(page)
-            if name not in ("config", "backups", "summon-animation"):
+            if name == "music":
+                # Decode the selected track as the example source; nothing is replaced.
+                page._set_audio(str(page.service.preview_path()))
+                page.assetEdit.setText("examples/music.wav")
+            elif name not in ("config", "backups", "summon-animation"):
                 label = getattr(page, "current", None)
                 pixmap = label.pixmap() if label is not None else page.preview.pixmap
                 if pixmap is None or pixmap.isNull():

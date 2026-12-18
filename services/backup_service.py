@@ -18,6 +18,7 @@ CATEGORY_LABELS = {
     "wallpapers": "Wallpapers",
     "coins": "Coins",
     "deck_boxes": "Deck Boxes",
+    "music": "Music",
     "background": "Background",
 }
 
@@ -207,4 +208,7 @@ def sync_backup_flags(service):
                 for field in fields
                 if getattr(asset, field)
             )
+    # Music backups keep the original bundle file rather than a PNG.
+    for track in session.query(models.MusicModel).all():
+        track.has_backup = f"music/{track.bundle}.bundle".casefold() in existing
     session.commit()

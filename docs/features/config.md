@@ -90,3 +90,7 @@ Choose **Check** to update accessory names, then restart the app to refresh labe
 ### Summon animation data
 
 Choose **Check** to download available summon animation data. Some data sources may not include summon animations; other editors will still work. The [Summon Animation Editor](summon-animation.md) uses your configured game version and game path automatically.
+
+### Music data
+
+**Check** also downloads the list of music tracks used by the [Music Editor](music.md). Data sources without music data still update everything else. Restore replaced music from the Music Editor.

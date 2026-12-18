@@ -303,6 +303,29 @@ class CoinModel(UnityAsset, base):
     thumb: QIcon = QIcon()
 
 
+class MusicModel(UnityAsset, base):
+    """
+    Model for background music tracks.
+
+    Each track is one AudioClip alone in its bundle. Stores the clip name,
+    a readable label, where the game plays it (category and duel stage) and
+    the original length and loop points, in seconds, from the ETL.
+    """
+
+    __tablename__ = "music"
+
+    bundle: Mapped[str] = mapped_column(String(8), unique=True)
+    name: Mapped[str] = mapped_column(String(255))
+    display_name: Mapped[str] = mapped_column(String(255), nullable=True)
+    category: Mapped[str] = mapped_column(String(20), nullable=True)
+    stage: Mapped[str] = mapped_column(String(20), nullable=True)
+    track_set: Mapped[str] = mapped_column(String(255), nullable=True)
+    duration: Mapped[float | None] = mapped_column(Float, nullable=True)
+    loop_start: Mapped[float | None] = mapped_column(Float, nullable=True)
+    loop_end: Mapped[float | None] = mapped_column(Float, nullable=True)
+    thumb: QIcon = QIcon()
+
+
 class SummonAnimationAssetModel(base):
     """One remote container component; object IDs remain decimal text."""
 

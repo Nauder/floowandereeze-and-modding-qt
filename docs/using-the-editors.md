@@ -67,3 +67,7 @@ After a game update, open **Configuration**, use **Check** to refresh the app's 
 ## Summon animations
 
 See the [Summon Animation Editor](features/summon-animation.md) to select a card and replace its summon animation from GIFs, MP4 videos or PNG frames, using the region and game path from Configuration. High quality is selected by default; the checkbox targets lower quality instead.
+
+## Music
+
+The [Music Editor](features/music.md) uses the same layout, with audio players in place of the Current and Preview images. Select or drop an audio file instead of an image, and choose where the new track loops.

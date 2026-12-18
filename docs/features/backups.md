@@ -37,6 +37,10 @@ Choose a scope and click **Remove backups…**, then confirm the displayed file 
 Automatic backup creation is still controlled in [Configuration](config.md). Backups are not created retroactively.
 
 
+## Music originals
+
+**Music** contains the original bundle file of each replaced track, named after the bundle. Restore tracks from [Music](music.md); importing a ZIP does not change game files.
+
 ## Summon animation originals
 
 **Summon Animations** contains the original animation files and the information needed to restore them. Export or import the complete category, keeping each `manifest.json` with its adjacent `original.bundle`. Restore animations from [Summons](summon-animation.md); importing a ZIP does not change game files.

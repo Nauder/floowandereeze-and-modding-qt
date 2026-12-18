@@ -32,7 +32,7 @@ python tools/capture_docs.py --pages deck_box coin card --card-search "Blue-Eyes
 python tools/capture_docs.py --database local/development.db --output build/review-captures
 ```
 
-`--pages` accepts `config`, `sleeve`, `card`, `card_icon`, `face`, `background`, `icon`, `field`, `wallpaper`, `coin`, `deck_box`, `summon-animation` and `backups`. For a fixed window size, use `--windowed --width 1600 --height 1000` (minimum 1280 × 900). `--offscreen` also uses the fixed window size and renders without displaying a window; platform styles can differ, so use the default maximized Windows capture for published screenshots.
+`--pages` accepts `config`, `sleeve`, `card`, `card_icon`, `face`, `background`, `icon`, `field`, `wallpaper`, `coin`, `deck_box`, `summon-animation`, `music` and `backups`. For a fixed window size, use `--windowed --width 1600 --height 1000` (minimum 1280 × 900). `--offscreen` also uses the fixed window size and renders without displaying a window; platform styles can differ, so use the default maximized Windows capture for published screenshots.
 
 ## Data and privacy
 
@@ -40,7 +40,7 @@ The helper opens the source SQLite database read-only and uses SQLite's backup A
 
 Configuration shows a generic example game path, clears the custom background path, and uses the shipped application background. These are display substitutions; the real installation path is still used internally to read textures. Review every image before publication, especially asset names, metadata repository/branch settings, and backup filenames, which reflect your local data.
 
-For static editors the helper saves the selected installed artwork to a temporary `examples/` image and loads it through the normal source-image handler. Current and Preview therefore deliberately show the same artwork. This demonstrates the actual prepared UI without applying a mod. Card Icons selects an entry with integer texture dimensions because the current preview handler cannot resize fractional dimensions in legacy sprite metadata. Database contents, installed mods, missing bundles and platform fonts can change the output. A failed page, unexpected modal error or missing preview stops the run instead of publishing a placeholder; earlier PNGs can remain in the review folder.
+The Music capture decodes the selected installed track into a temporary WAV and loads it as the audio source, shown as `examples/music.wav`; nothing is played or replaced. For static editors the helper saves the selected installed artwork to a temporary `examples/` image and loads it through the normal source-image handler. Current and Preview therefore deliberately show the same artwork. This demonstrates the actual prepared UI without applying a mod. Card Icons selects an entry with integer texture dimensions because the current preview handler cannot resize fractional dimensions in legacy sprite metadata. Database contents, installed mods, missing bundles and platform fonts can change the output. A failed page, unexpected modal error or missing preview stops the run instead of publishing a placeholder; earlier PNGs can remain in the review folder.
 
 ## Mass Edit popup
 

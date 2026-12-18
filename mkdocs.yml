@@ -47,6 +47,7 @@ nav:
       - Duel Field Editor: features/field.md
       - Background Editor: features/background.md
       - Wallpaper Editor: features/wallpaper.md
+      - Music Editor: features/music.md
   - Troubleshooting: troubleshooting.md
   - Development:
       - Run from Source: development/setup.md

@@ -271,6 +271,7 @@ class SourceUiTests(unittest.TestCase):
         )
         self.session.add(models.SleeveOcgModel(bundle="00000002"))
         self.session.add(models.SummonAnimationAssetModel(**fixtures.row()))
+        self.session.add(models.MusicModel(bundle="0000000a", name="BGM_MENU_01"))
         self.session.add(models.SleeveModel(bundle="00000003", display_name="Known"))
         self.session.add(
             models.IconModel(
@@ -325,6 +326,7 @@ class SourceUiTests(unittest.TestCase):
             "update_card_metadata",
             "update_coins",
             "update_summon_animations",
+            "update_music",
         ]
 
         class InlineThread:

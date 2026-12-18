@@ -36,6 +36,7 @@ A modding tool for Yu-Gi-Oh! Master Duel, built with PySide6 (Qt6) for Windows. 
   - Home Background
   - Home Wallpaper
   - Player Icon
+- Background music replacement with previews and custom loop points
 - Card name and description editing
 - Customizable compression and mipmap count for created assets
 

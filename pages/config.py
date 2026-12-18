@@ -28,6 +28,7 @@ from database.models import (
     CardIconModel,
     CoinModel,
     DeckBoxModel,
+    MusicModel,
     SummonAnimationAssetModel,
 )
 from dialogs.game_path_select_dialog import GamePathSelectDialog
@@ -50,6 +51,7 @@ from services.update_service import (
     update_card_metadata,
     update_coins,
     update_summon_animations,
+    update_music,
 )
 from util.constants import APP_CONFIG, IMAGE_FILTER
 from util.metadata_source import (
@@ -507,6 +509,7 @@ class Config(QWidget, Ui_Config):
             not local
             or APP_CONFIG.metadata_last_source != source
             or session.query(SummonAnimationAssetModel.id).first() is None
+            or session.query(MusicModel.id).first() is None
             or names_missing
             or ocg_data_missing
             or datetime.strptime(local.strip(), "%Y-%m-%d").date()
@@ -524,6 +527,7 @@ class Config(QWidget, Ui_Config):
                 ("card metadata", update_card_metadata),
                 ("coins", update_coins),
                 ("summon animations", update_summon_animations),
+                ("music", update_music),
             ]
 
             # Create progress dialog

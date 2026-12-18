@@ -1,6 +1,6 @@
 # Floowandereeze & Modding
 
-Floowandereeze & Modding is a Windows desktop tool for replacing visual assets and editing card text in Yu-Gi-Oh! Master Duel.
+Floowandereeze & Modding is a Windows desktop tool for replacing visual assets and music, and editing card text, in Yu-Gi-Oh! Master Duel.
 
 It currently supports:
 
@@ -11,6 +11,7 @@ It currently supports:
 - Deck box textures
 - Duel fields
 - Home backgrounds and wallpapers
+- Background music
 
 The app edits files in your Master Duel installation. Game updates can replace those files, and two mods that change the same bundle can overwrite one another. Read [Backups and safe modding](using-the-editors.md#backups-and-safe-modding) before making your first replacement.
 
@@ -36,6 +37,7 @@ The app edits files in your Master Duel installation. Game updates can replace t
 | [Duel Fields](features/field.md) | Supported duel field surface textures | Extract and copy bundle |
 | [Background](features/background.md) | The shared home/duel background texture | Fixed 1920×1080 replacement |
 | [Wallpapers](features/wallpaper.md) | Home wallpaper foreground/background pair | Extract and copy both bundles |
+| [Music](features/music.md) | Duel, menu and Solo Mode background music | Audio previews, custom loop points, categories, favorites |
 | [Configuration](features/config.md) | Paths, data, backups, appearance, and bundle settings | Steam auto-detection and bulk maintenance |
 
 If something does not work as expected, see [Troubleshooting](troubleshooting.md).

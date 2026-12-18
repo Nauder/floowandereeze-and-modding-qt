@@ -130,11 +130,15 @@ def run_migrations(db_path: str = "database.db") -> None:
             conn.commit()
 
         # New tables are additive and preserve existing assets and local edits.
-        from database.models import SummonAnimationAssetModel, SummonAnimationEditModel
+        from database.models import (
+            MusicModel,
+            SummonAnimationAssetModel,
+            SummonAnimationEditModel,
+        )
         from sqlalchemy.schema import CreateTable
         from sqlalchemy.dialects.sqlite import dialect
 
-        for model in (SummonAnimationAssetModel, SummonAnimationEditModel):
+        for model in (SummonAnimationAssetModel, SummonAnimationEditModel, MusicModel):
             cursor.execute(
                 str(
                     CreateTable(model.__table__, if_not_exists=True).compile(

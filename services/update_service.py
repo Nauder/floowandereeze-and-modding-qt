@@ -22,9 +22,11 @@ from database.models import (
     DeckBoxModel,
     CardMetadataModel,
     CoinModel,
+    MusicModel,
 )
 from database.objects import session
 from util.enums import FIELD_BOARD_EDGES
+from util.music_names import track_label
 from util.metadata_source import (
     DEFAULT_METADATA_REPOSITORY,
     DEFAULT_METADATA_BRANCH,
@@ -350,6 +352,69 @@ def update_card_icons() -> None:
         "name",
         {"name": "name", "x": "x", "y": "y", "width": "width", "height": "height"},
     )
+
+
+def _optional_parquet(path: str):
+    """Download an ETL file that older metadata sources do not publish."""
+    try:
+        return get_github_parquet_file(path)
+    except HTTPError as error:
+        if error.response is not None and error.response.status_code == 404:
+            return None
+        raise
+
+
+def update_music() -> bool:
+    """Refresh music tracks by bundle, keeping favorites and backups.
+
+    Lengths and loop points arrive in samples and are stored in seconds.
+    Returns False when the metadata source has no music file yet.
+    """
+    remote_data = _optional_parquet("data/music.parquet")
+    if remote_data is None:
+        return False
+    rows = []
+    for row in remote_data.to_dict("records"):
+        values = {k: None if isna(v) else v for k, v in row.items()}
+        rate = values.get("sample_rate") or 48000
+        loop_start, loop_end = values.get("loop_start"), values.get("loop_end")
+        has_loop = loop_start is not None and loop_end is not None
+        rows.append(
+            {
+                "bundle": str(values["bundle"]),
+                "name": str(values["name"]),
+                "display_name": track_label(
+                    str(values["name"]), values.get("track_set"), values.get("stage")
+                ),
+                "category": values.get("category"),
+                "stage": values.get("stage"),
+                "track_set": values.get("track_set"),
+                "duration": (
+                    None
+                    if values.get("duration") is None
+                    else float(values["duration"])
+                ),
+                "loop_start": float(loop_start) / rate if has_loop else None,
+                "loop_end": (float(loop_end) + 1) / rate if has_loop else None,
+            }
+        )
+    columns = [
+        "bundle",
+        "name",
+        "category",
+        "stage",
+        "track_set",
+        "duration",
+        "loop_start",
+        "loop_end",
+    ]
+    _merge_metadata(
+        MusicModel,
+        DataFrame(rows, columns=columns + ["display_name"]).astype(object),
+        "bundle",
+        {column: column for column in columns},
+    )
+    return True
 
 
 def update_summon_animations(remote_data=None, db_session=None) -> bool:
