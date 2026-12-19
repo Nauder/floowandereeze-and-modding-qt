@@ -343,7 +343,7 @@ class AudioPlayerTests(unittest.TestCase):
     def test_switching_tracks_while_playing_does_not_hang(self):
         """Qt 6.7 deadlocked when a playing player's source was changed."""
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        from PySide6.QtCore import QCoreApplication, QElapsedTimer
+        from PySide6.QtCore import QCoreApplication, QElapsedTimer, QEvent
         from PySide6.QtWidgets import QApplication
 
         from widgets.audio_player import AudioPlayer
@@ -370,6 +370,11 @@ class AudioPlayerTests(unittest.TestCase):
             QCoreApplication.processEvents()
             self.assertEqual(player._loaded, str(second))
             player.stop()
+            # Discarded players close their files only once deleted; Windows
+            # cannot remove the folder while they are still open.
+            player.set_source(None)
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            QCoreApplication.processEvents()
 
 
 class MusicPageTests(unittest.TestCase):
