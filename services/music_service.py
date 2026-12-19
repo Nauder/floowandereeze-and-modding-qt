@@ -59,7 +59,8 @@ class MusicService(UnityService):
                 "This track is not in your game data. "
                 "Complete the in-game download first."
             )
-        return path, unity_load(path)
+        # Load bytes so UnityPy cannot keep a Windows file handle open during replace.
+        return path, unity_load(Path(path).read_bytes())
 
     def current_info(self) -> dict:
         """Describe the track in the game files: length, loop and if replaced."""
