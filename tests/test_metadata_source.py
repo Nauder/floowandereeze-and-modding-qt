@@ -378,6 +378,41 @@ class SourceUiTests(unittest.TestCase):
                 metadata_source_key(DEFAULT_METADATA_REPOSITORY, "another-branch"),
             )
 
+            # One failing step keeps what the other steps saved, before and after it.
+            def rename(name):
+                def update():
+                    card = self.session.query(models.CardOcgModel).one()
+                    card.name = name
+
+                return update
+
+            def fail():
+                self.session.query(models.MusicModel).one().name = "Discarded"
+                raise ValueError("Invalid dataset")
+
+            config_page.show_toast.reset_mock()
+            with (
+                patch.object(config_page, "update_cards", side_effect=rename("A")),
+                patch.object(config_page, "update_summon_animations", side_effect=fail),
+                patch.object(
+                    config_page,
+                    "update_music",
+                    side_effect=lambda: self.session.add(
+                        models.MusicModel(bundle="0000000b", name="BGM_NEW")
+                    ),
+                ),
+            ):
+                self.page._get_data()
+            self.session.rollback()
+            self.assertEqual(self.session.query(models.CardOcgModel).one().name, "A")
+            self.assertEqual(
+                {track.name for track in self.session.query(models.MusicModel)},
+                {"BGM_MENU_01", "BGM_NEW"},
+            )
+            message = config_page.show_toast.call_args.args[2]
+            self.assertIn("summon animations", message)
+            self.assertNotIn("music", message)
+
 
 if __name__ == "__main__":
     unittest.main()
