@@ -5,6 +5,7 @@ and managing the application's color palette.
 """
 
 import logging
+from contextlib import contextmanager
 
 from PySide6.QtGui import QPalette, QColor
 from PySide6.QtCore import Qt
@@ -31,19 +32,27 @@ def show_toast(parent, title: str, text: str, preset: ToastPreset):
     toast.show()
 
 
+@contextmanager
+def busy_cursor():
+    """Show a wait cursor while slow work blocks the interface."""
+    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+    try:
+        yield
+    finally:
+        QApplication.restoreOverrideCursor()
+
+
 def search_overframe_data(service, game_path) -> bool:
     """Search the install for the overframe gate with a busy cursor.
 
     Returns True when found; the service then remembers the location.
     """
-    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-    try:
-        return service.search(game_path) is not None
-    except OSError:
-        logging.getLogger(__name__).exception("Overframe data search failed")
-        return False
-    finally:
-        QApplication.restoreOverrideCursor()
+    with busy_cursor():
+        try:
+            return service.search(game_path) is not None
+        except OSError:
+            logging.getLogger(__name__).exception("Overframe data search failed")
+            return False
 
 
 def get_dark_mode_palette(app=None):

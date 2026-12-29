@@ -63,7 +63,7 @@ from util.python_utils import (
     find_steam_master_duel_paths,
     is_valid_game_path,
 )
-from util.ui_util import search_overframe_data, show_toast
+from util.ui_util import busy_cursor, search_overframe_data, show_toast
 from widgets.ux import set_button_roles
 
 logger = logging.getLogger(__name__)
@@ -756,7 +756,8 @@ class Config(QWidget, Ui_Config):
 
         card_service = CardService()
         try:
-            success_count = card_service.restore_text_edits(modified_cards)
+            with busy_cursor():
+                success_count = card_service.restore_text_edits(modified_cards)
         except (OSError, RuntimeError, ValueError) as error:
             logger.exception("Text edits could not be restored")
             show_toast(
