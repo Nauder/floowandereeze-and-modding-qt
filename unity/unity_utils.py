@@ -31,6 +31,13 @@ def prepare_environment(miss: bool, bundle: str) -> str:
     )
 
 
+def pil_to_icon(img: Image.Image) -> QtGui.QIcon:
+    """Wrap a PIL image in a QIcon."""
+    icon = QtGui.QIcon()
+    icon.addPixmap(QtGui.QPixmap(ImageQt(img)))
+    return icon
+
+
 def fetch_unity3d_image(path_id: int, aspect: tuple) -> QtGui.QIcon | None:
     """
     Fetch and resize an image from Unity3D resources.
