@@ -41,7 +41,14 @@ class RestoreAllTests(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.root = Path(self.folder.name)
 
-        patches = [patch.object(restore_service, "session", self.session)]
+        patches = [
+            patch.object(restore_service, "session", self.session),
+            patch.object(
+                restore_service,
+                "prepare_environment",
+                side_effect=lambda _, bundle: str(self.root / "game" / bundle),
+            ),
+        ]
         self.services = {}
         for name in SERVICES:
             service = MagicMock(name=name)
@@ -110,10 +117,11 @@ class RestoreAllTests(unittest.TestCase):
         self.assertEqual(result.unmatched, [])
         services = self.services
         self.assertEqual(services["CardService"].bundle, "card0001")
-        self.assertFalse(services["CardService"].unity_file)
+        # Not in LocalData, so it is restored in the streaming assets.
+        self.assertTrue(services["CardService"].unity_file)
         self.assertEqual(services["SleeveService"].bundle, "slee0001")
         self.assertEqual(services["FieldService"].bundle, "fiel0001")
-        self.assertEqual(services["FaceService"].key, 42)
+        self.assertEqual(services["FaceService"].name, "Face Gold")
         services["FaceService"].restore_asset.assert_called_once_with("face-gold")
         self.assertEqual(services["IconService"].bundle, "icon0001")
         self.assertEqual(services["CardIconService"].selected_icon.id, card_icon.id)

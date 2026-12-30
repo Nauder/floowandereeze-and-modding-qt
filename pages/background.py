@@ -16,7 +16,7 @@ from unity.unity_utils import (
     replace_unity3d_asset,
 )
 from util.constants import IMAGE_FILTER, FILE, APP_CONFIG
-from util.ui_util import show_toast
+from util.ui_util import report_errors, show_toast
 from widgets.ux import configure_editor_chrome, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -196,6 +196,7 @@ class Background(ResponsivePageMixin, QtWidgets.QWidget, Ui_Background):
         self.extractButton.clicked.connect(self._extract_texture)
         self.restoreButton.clicked.connect(self._restore)
 
+    @report_errors("Background")
     def _restore(self):
         backup = join("backups", FILE["BACKGROUND"] + ".png")
         if isfile(backup):
@@ -244,6 +245,7 @@ class Background(ResponsivePageMixin, QtWidgets.QWidget, Ui_Background):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Background")
     def _replace(self):
         if APP_CONFIG.create_backup and not isfile(
             join("backups", FILE["BACKGROUND"] + ".png")

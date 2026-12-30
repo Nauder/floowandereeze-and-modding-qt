@@ -69,30 +69,29 @@ class UnityService(ABC):
 
         :param field: If the bundle is a field or not.
         :param name: The name of the texture to extract.
-        :param miss: A boolean value indicating if the extraction failed to find the bundle.
+        :param miss: Skip LocalData and only look in the streaming assets.
         :return: None
+        :raises FileNotFoundError: If the texture is in neither place.
         """
-        found = False
-
-        for obj in unity_load(prepare_environment(miss, self.bundle)).objects:
-            if obj.type.name == "Texture2D":
+        # Some cards are only in the game's streaming assets, not in LocalData.
+        for source in (True,) if miss else (False, True):
+            for obj in unity_load(prepare_environment(source, self.bundle)).objects:
+                if obj.type.name != "Texture2D":
+                    continue
                 data = obj.read()
+                if field and "01_BaseColor_near" not in data.m_Name:
+                    continue
+                makedirs(join(folder, self.subfolder), exist_ok=True)
+                data.image.save(join(folder, self.subfolder, slugify(name) + ".png"))
+                return
+        raise FileNotFoundError(
+            f"No texture found for {name} in your game data. "
+            "Complete the in-game download first."
+        )
 
-                if field:
-                    if "01_BaseColor_near" in data.m_Name:
-                        found = True
-                else:
-                    found = True
-
-                if found:
-                    makedirs(join(folder, self.subfolder), exist_ok=True)
-                    dest = join(folder, self.subfolder, slugify(name) + ".png")
-
-                    img = data.image
-                    img.save(dest)
-                    break
-        else:
-            return self.extract_texture(name, field, True)
+    def has_backup(self, name: str) -> bool:
+        """Whether an original is saved; a second backup would overwrite it."""
+        return isfile(join("backups", self.subfolder, slugify(name) + ".png"))
 
     def restore_asset(self, backup_name=None) -> bool:
         """

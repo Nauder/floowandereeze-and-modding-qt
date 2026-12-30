@@ -10,6 +10,7 @@ from database.models import CardModel, CardOcgModel, CardMetadataModel
 from database.objects import session
 from services.unity_service import UnityService
 from services.full_art_service import FullArtService
+from unity.bundle_io import load_bundle, save_bundle
 from unity.unity_utils import prepare_environment
 
 from util.card_text import preview_regex_replacement
@@ -58,7 +59,7 @@ class CardService(UnityService):
             return
 
         f_path = prepare_environment(self.unity_file, self.bundle)
-        env = unity_load(f_path)
+        env = load_bundle(f_path)
 
         for obj in env.objects:
             if obj.type.name == "Texture2D":
@@ -78,8 +79,7 @@ class CardService(UnityService):
                 data.save()
                 break
 
-        with open(f_path, "wb") as f:
-            f.write(env.file.save(packer=APP_CONFIG.packer))
+        save_bundle(env, f_path, APP_CONFIG.packer)
 
     def get_names(self) -> list[str]:
         return [card.name for card in session.query(self._card_model()).all()]
@@ -211,7 +211,7 @@ class CardService(UnityService):
         f_path = prepare_environment(False, entry.bundle)
         if not isfile(f_path):
             return None
-        env = unity_load(f_path)
+        env = load_bundle(f_path)
         try:
             return f_path, env, self._get_text_asset(env, entry.name)
         except RuntimeError:
@@ -257,8 +257,7 @@ class CardService(UnityService):
         data.m_Script = self._bytes_to_script(metadata)
         data.save()
 
-        with open(f_path, "wb") as f:
-            f.write(env.file.save(packer=APP_CONFIG.packer))
+        save_bundle(env, f_path, APP_CONFIG.packer)
 
     def replace_name(self, name) -> None:
         card_model = self._card_model()

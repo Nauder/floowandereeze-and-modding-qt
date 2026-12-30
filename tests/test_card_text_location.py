@@ -77,6 +77,7 @@ class CardTextLocationTests(unittest.TestCase):
             (card_service, "APP_CONFIG", config),
             (unity_utils, "APP_CONFIG", config),
             (card_service, "unity_load", self.load),
+            (card_service, "load_bundle", self.load),
         ):
             patcher = patch.object(target, name, value)
             patcher.start()

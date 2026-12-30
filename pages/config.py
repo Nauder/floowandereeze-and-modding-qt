@@ -287,6 +287,7 @@ class Config(QWidget, Ui_Config):
             packer = radio.objectName().replace("Button", "")
             if packer != APP_CONFIG.packer:
                 APP_CONFIG.packer = packer
+                session.commit()
 
     def _set_background_mode(self, radio):
         # Ignore the event if it was turned off
@@ -318,7 +319,8 @@ class Config(QWidget, Ui_Config):
         )
 
     def _set_mip_count(self):
-        APP_CONFIG.mip_count = self.mipBox.value()
+        APP_CONFIG.mipmap_count = self.mipBox.value()
+        session.commit()
 
     def _apply_background_style(self, file_path):
         """Apply background image with the selected mode (stretched or cropped)."""

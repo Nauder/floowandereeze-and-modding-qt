@@ -14,6 +14,7 @@ from UnityPy import load as unity_load
 
 from database.models import CardIconModel
 from services.unity_service import UnityService
+from unity.bundle_io import load_bundle, save_bundle
 from util.constants import APP_CONFIG, FILE
 from util.image_utils import slugify
 
@@ -44,7 +45,7 @@ class CardIconService(UnityService):
         # Load the card sprite atlas
         atlas_path = self._atlas_path()
 
-        env = unity_load(atlas_path)
+        env = load_bundle(atlas_path)
         modified = False
 
         for obj in env.objects:
@@ -76,13 +77,16 @@ class CardIconService(UnityService):
 
         if modified:
             # Save the modified bundle
-            with open(atlas_path, "wb") as f:
-                f.write(env.file.save())
+            save_bundle(env, atlas_path)
         else:
             raise ValueError("Card sprite atlas texture not found in bundle")
 
     def extract_texture(self, name: str, field=False, miss=False) -> str:
         """Extract the card icon texture."""
+        return self._save_icon(name, "images")
+
+    def _save_icon(self, name: str, folder: str) -> str:
+        """Crop the selected icon from the atlas into images or backups."""
         if not self.selected_icon:
             raise ValueError("No icon selected")
 
@@ -112,51 +116,16 @@ class CardIconService(UnityService):
             )
 
             # Save the extracted icon
-            makedirs(join("images", self.subfolder), exist_ok=True)
-            icon_path = join("images", self.subfolder, f"{slugify(name)}.png")
+            makedirs(join(folder, self.subfolder), exist_ok=True)
+            icon_path = join(folder, self.subfolder, f"{slugify(name)}.png")
             icon_img.save(icon_path)
             return icon_path
 
         raise ValueError("Card sprite atlas texture not found in bundle")
 
     def create_backup(self, name: str, field=False, miss=False) -> None:
-        """Create a backup of the current card icon."""
-        if not self.selected_icon:
-            return
-
-        try:
-            # Load the card sprite atlas
-            atlas_path = self._atlas_path()
-            env = unity_load(atlas_path)
-
-            for obj in env.objects:
-                if obj.type.name == "Texture2D":
-                    data = obj.read()
-
-                    # Look for the card sprite atlas texture
-                    if FILE["CARD_SPRITE_ATLAS"] in data.m_Name.lower():
-                        atlas_img = data.image.convert("RGBA")
-
-                        # Extract the icon region
-                        icon_img = atlas_img.crop(
-                            (
-                                self.selected_icon.x,
-                                self.selected_icon.y,
-                                self.selected_icon.x + self.selected_icon.width,
-                                self.selected_icon.y + self.selected_icon.height,
-                            )
-                        )
-
-                        # Save the backup
-                        makedirs(join("backups", self.subfolder), exist_ok=True)
-                        backup_path = join(
-                            "backups", self.subfolder, f"{slugify(name)}.png"
-                        )
-                        icon_img.save(backup_path)
-                        break
-
-        except Exception:
-            logger.exception("Error creating backup for card icon %s", name)
+        """Back up the current card icon, raising if it cannot be saved."""
+        self._save_icon(name, "backups")
 
     def restore_asset(self, backup_name=None) -> bool:
         """Restore card icon from backup."""

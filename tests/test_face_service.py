@@ -1,10 +1,11 @@
-"""Card faces are found by texture name; stale path IDs must never be written."""
+"""Card faces are edited by texture name, in the bundle the game reads."""
 
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from PIL import Image
 
@@ -13,7 +14,7 @@ from services.face_service import FaceService, FaceTextureError, find_face_textu
 
 
 def texture(path_id, name, size=(704, 1024)):
-    data = SimpleNamespace(m_Name=name, m_Width=size[0], m_Height=size[1])
+    data = MagicMock(m_Name=name, m_Width=size[0], m_Height=size[1])
     return SimpleNamespace(
         path_id=path_id,
         type=SimpleNamespace(name="Texture2D"),
@@ -22,50 +23,80 @@ def texture(path_id, name, size=(704, 1024)):
     )
 
 
-ENV = SimpleNamespace(
-    objects=[
-        texture(888, "Timer_c001_BaseColor", (512, 512)),
-        texture(1002, "card_frame07"),
-        texture(1127, "card_frame07", (480, 700)),
-        texture(1259, "card_frame01", (480, 700)),
-        texture(1292, "card_frame_ext"),
-        texture(1300, "card_frame01"),
-    ]
-)
+def environment():
+    return SimpleNamespace(
+        objects=[
+            texture(888, "Timer_c001_BaseColor", (512, 512)),
+            texture(-5, "card_frame01", (480, 700)),
+            texture(7, "card_frame01"),
+            texture(9, "card_frame07"),
+            texture(1292, "card_frame_ext"),
+        ]
+    )
 
 
 class FindFaceTests(unittest.TestCase):
-    def test_stale_key_resolves_by_name_to_the_full_size_texture(self):
-        # 888 was card_frame01 in older data; it is now another texture.
-        found = find_face_textures(ENV, {"Effect": 888})
-        self.assertEqual(found["Effect"].path_id, 1300)
+    def setUp(self):
+        self.env = environment()
+        self.service = FaceService()
 
-    def test_key_breaks_ties_between_copies_of_a_texture(self):
-        # An edited face can be smaller than the unused copy.
-        found = find_face_textures(ENV, {"Effect": 1259, "Spell": 1002})
-        self.assertEqual(found["Effect"].path_id, 1259)
-        self.assertEqual(found["Spell"].path_id, 1002)
-
-    def test_missing_texture_is_left_out_and_unknown_faces_rejected(self):
-        self.assertEqual(find_face_textures(ENV, {"Link": 1142}), {})
-        # A face added by newer data is skipped in lists, refused for edits.
-        self.assertEqual(find_face_textures(ENV, {"New Frame": 1292}), {})
-        service = FaceService()
-        service.name, service.key = "New Frame", 1292
-        with self.assertRaises(FaceTextureError):
-            service._find(ENV)
-
-    def test_service_refuses_to_write_when_the_texture_is_missing(self):
-        service = FaceService()
-        service.name, service.key = "Link", 888
+    def replace(self):
         with (
-            patch.object(face_service, "unity_load", return_value=ENV),
-            patch.object(face_service, "unity_file_path", return_value="data"),
-            patch("builtins.open") as write,
+            patch.object(face_service, "load_bundle", return_value=self.env),
+            patch.object(face_service, "face_bundle_path", return_value="bundle"),
+            patch.object(
+                face_service,
+                "convert_image",
+                return_value=Image.new("RGBA", (1408, 2048)),
+            ),
+            patch.object(face_service, "save_bundle") as save,
         ):
-            with self.assertRaises(FaceTextureError):
-                service.replace_bundle()
-        write.assert_not_called()
+            try:
+                self.service.replace_bundle()
+            finally:
+                self.saved = save.called
+
+    def test_bundle_name_is_the_hash_of_the_asset_path(self):
+        path = b"Card/ScriptableObjects/CardPictureSetting"
+        self.assertEqual(face_service.FACE_BUNDLE, f"{zlib.crc32(path):08x}")
+
+    def test_faces_come_from_the_downloaded_bundle(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local, streaming = Path(folder, "local"), Path(folder, "streaming")
+            with patch.object(
+                face_service,
+                "prepare_environment",
+                side_effect=lambda miss, _: str(streaming if miss else local),
+            ):
+                self.assertEqual(face_service.face_bundle_path(), str(local))
+                streaming.touch()
+                self.assertEqual(face_service.face_bundle_path(), str(streaming))
+                local.touch()
+                self.assertEqual(face_service.face_bundle_path(), str(local))
+
+    def test_every_copy_is_found_largest_first(self):
+        found = find_face_textures(self.env, ["Effect", "Link", "New Frame"])
+        self.assertEqual([obj.path_id for obj in found.pop("Effect")], [7, -5])
+        self.assertEqual(found, {})
+
+    def test_replace_writes_every_copy_and_nothing_else(self):
+        self.service.name = "Effect"
+        self.replace()
+        self.assertTrue(self.saved)
+        sizes = {
+            obj.path_id: obj.read().set_image.call_args.kwargs["img"].size
+            for obj in self.env.objects
+            if obj.read().set_image.called
+        }
+        # The lower quality copy keeps its size.
+        self.assertEqual(sizes, {7: (1408, 2048), -5: (480, 700)})
+
+    def test_service_refuses_to_write_unknown_or_missing_faces(self):
+        for name in ("New Frame", "Link"):
+            self.service.name = name
+            with self.subTest(name), self.assertRaises(FaceTextureError):
+                self.replace()
+            self.assertFalse(self.saved)
 
 
 class FaceBackupTests(unittest.TestCase):

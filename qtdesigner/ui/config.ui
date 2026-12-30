@@ -491,6 +491,9 @@
         <layout class="QHBoxLayout" name="horizontalLayout_4">
          <item>
           <widget class="QSpinBox" name="mipBox">
+           <property name="minimum">
+            <number>1</number>
+           </property>
            <property name="minimumSize">
             <size>
              <width>70</width>

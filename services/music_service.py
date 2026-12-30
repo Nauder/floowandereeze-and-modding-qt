@@ -8,9 +8,9 @@ exactly, including its compression and loop points.
 """
 
 import shutil
-from os import makedirs, replace
+from os import makedirs
 from pathlib import Path
-from tempfile import NamedTemporaryFile, gettempdir
+from tempfile import gettempdir
 
 from typing_extensions import override
 from UnityPy import load as unity_load
@@ -20,6 +20,7 @@ from UnityPy.streams import EndianBinaryReader
 
 from services.unity_service import UnityService
 from unity import fsb5
+from unity.bundle_io import write_game_file
 from unity.unity_utils import prepare_environment
 from util.audio_utils import (
     CHANNELS,
@@ -143,7 +144,7 @@ class MusicService(UnityService):
         backup = self.backup_path(bundle)
         if not backup.is_file():
             return False
-        self._write(Path(prepare_environment(False, bundle)), backup.read_bytes())
+        write_game_file(Path(prepare_environment(False, bundle)), backup.read_bytes())
         return True
 
     def loop_frames(self, frames: int) -> tuple:
@@ -183,15 +184,4 @@ class MusicService(UnityService):
         clip.m_Frequency = SAMPLE_RATE
         clip.m_Length = frames / SAMPLE_RATE
         clip.save()
-        self._write(Path(path), bundle.save(packer=APP_CONFIG.packer))
-
-    @staticmethod
-    def _write(path: Path, data: bytes) -> None:
-        """Never leave a half-written bundle in the game files."""
-        with NamedTemporaryFile(dir=path.parent, delete=False) as file:
-            file.write(data)
-            temporary = Path(file.name)
-        try:
-            replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        write_game_file(Path(path), bundle.save(packer=APP_CONFIG.packer))

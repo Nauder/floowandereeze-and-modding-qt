@@ -6,12 +6,11 @@ from typing_extensions import override
 from database.models import IconModel
 from database.objects import session
 from services.unity_service import UnityService
+from unity.bundle_io import load_bundle, save_bundle
 from unity.unity_utils import prepare_environment
 from util.constants import APP_CONFIG
 from util.enums import IconSize
 from util.image_utils import resize_image
-
-from UnityPy import load as unity_load
 
 
 class IconService(UnityService):
@@ -35,7 +34,7 @@ class IconService(UnityService):
         ):
 
             f_path = prepare_environment(False, bundle)
-            env = unity_load(f_path)
+            env = load_bundle(f_path)
 
             for obj in env.objects:
                 if obj.type.name == "Texture2D":
@@ -55,8 +54,7 @@ class IconService(UnityService):
                     data.save()
                     break
 
-            with open(f_path, "wb") as f:
-                f.write(env.file.save(packer=APP_CONFIG.packer))
+            save_bundle(env, f_path, APP_CONFIG.packer)
 
     @override
     def copy_bundle(self) -> None:

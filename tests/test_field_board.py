@@ -209,7 +209,7 @@ class FieldReplacementTests(unittest.TestCase):
                 patch.object(
                     field_service, "prepare_environment", return_value=bundle_path
                 ),
-                patch.object(field_service, "unity_load", return_value=env),
+                patch.object(field_service, "load_bundle", return_value=env),
                 patch.object(field_service.session, "query", return_value=query),
             ):
                 service = field_service.FieldService()

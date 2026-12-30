@@ -22,4 +22,6 @@ Enable backups before the first replacement if you want Restore to work.
 
 ## Important limitation
 
-Card faces are stored inside `masterduel_Data\data.unity3d`. A game update or another mod that replaces that file can remove face changes and other edits stored in the same file.
+A game update can download the card faces again, which removes your changes. Replace the faces again after an update if needed.
+
+Faces replaced with versions of the app up to 1.4.0 no longer appear in the game, because Master Duel now reads them from another file. Replace them again to see them. Existing face backups still work with **Restore**.

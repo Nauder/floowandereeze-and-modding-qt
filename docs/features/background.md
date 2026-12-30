@@ -20,4 +20,4 @@ Enable backups before the first replacement. Background uses one special backup 
 
 ## Important limitation
 
-The background is stored in `masterduel_Data\data.unity3d`. Master Duel updates and other mods that replace this file can remove the background change, along with Card Face or Card Icon changes stored in the same file.
+The background is stored in `masterduel_Data\data.unity3d`. Master Duel updates and other mods that replace this file can remove the background change, along with Card Icon changes stored in the same file.

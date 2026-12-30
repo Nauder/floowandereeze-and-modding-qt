@@ -2,8 +2,8 @@ from UnityPy.enums import TextureFormat
 from typing_extensions import override
 
 from services.unity_service import UnityService
+from unity.bundle_io import load_bundle, save_bundle
 from unity.unity_utils import prepare_environment
-from UnityPy import load as unity_load
 
 from util.constants import APP_CONFIG
 from util.image_utils import (
@@ -28,7 +28,7 @@ class SleeveService(UnityService):
             return
 
         f_path = prepare_environment(False, self.bundle)
-        env = unity_load(f_path)
+        env = load_bundle(f_path)
 
         for obj in env.objects:
             if obj.type.name == "Texture2D":
@@ -69,5 +69,4 @@ class SleeveService(UnityService):
                 )
                 obj.save_typetree(type_tree)
 
-        with open(f_path, "wb") as f:
-            f.write(env.file.save(packer=APP_CONFIG.packer))
+        save_bundle(env, f_path, APP_CONFIG.packer)

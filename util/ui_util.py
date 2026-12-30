@@ -6,6 +6,7 @@ and managing the application's color palette.
 
 import logging
 from contextlib import contextmanager
+from functools import wraps
 
 from PySide6.QtGui import QPalette, QColor
 from PySide6.QtCore import Qt
@@ -30,6 +31,27 @@ def show_toast(parent, title: str, text: str, preset: ToastPreset):
     toast.setText(text)
     toast.applyPreset(preset)
     toast.show()
+
+
+logger = logging.getLogger(__name__)
+
+
+def report_errors(title: str):
+    """Tell the user when a page action could not change the game files."""
+
+    def decorator(action):
+        # Only takes self: Qt would otherwise pass the button's checked state.
+        @wraps(action)
+        def wrapper(self):
+            try:
+                action(self)
+            except (OSError, RuntimeError, ValueError) as error:
+                logger.exception("%s action failed", title)
+                show_toast(self, title, str(error), ToastPreset.ERROR_DARK)
+
+        return wrapper
+
+    return decorator
 
 
 @contextmanager

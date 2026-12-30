@@ -19,9 +19,8 @@ class FaceListModel(AssetListModel):
         self.assets = session.query(FaceModel).all()
 
         if self.assets:
-            # Faces are found by texture name; keys go stale after game updates.
             images = FaceService().fetch_images(
-                {face.name: face.key for face in self.assets}, (128, 181)
+                [face.name for face in self.assets], (128, 181)
             )
             for face in self.assets:
                 if face.name in images:

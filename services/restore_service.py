@@ -22,6 +22,7 @@ from services.icon_service import IconService
 from services.music_service import MusicService
 from services.sleeve_service import SleeveService
 from services.wallpaper_service import WallpaperService
+from unity.unity_utils import prepare_environment
 from util.image_utils import slugify
 
 logger = logging.getLogger(__name__)
@@ -64,7 +65,7 @@ def _card_restorer():
 
     def restore(stem):
         service.bundle = stem
-        service.unity_file = False
+        service.unity_file = not Path(prepare_environment(False, stem)).is_file()
         return service.restore_asset()
 
     return restore
@@ -77,7 +78,6 @@ def _face_restorer():
         face = _by_slug(models.FaceModel, "name", stem)
         if face is None:
             return None
-        service.key = face.key
         service.name = face.name
         return service.restore_asset(stem)
 

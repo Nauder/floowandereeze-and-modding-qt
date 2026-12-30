@@ -40,7 +40,7 @@ class DeckBoxTests(unittest.TestCase):
                 patch.object(
                     deck_box_service, "prepare_environment", return_value=str(bundle)
                 ),
-                patch.object(deck_box_service, "unity_load", return_value=env),
+                patch.object(deck_box_service, "load_bundle", return_value=env),
                 patch.object(
                     service, "_expand_sprites", wraps=service._expand_sprites
                 ) as expand,
@@ -158,13 +158,15 @@ class DeckBoxTests(unittest.TestCase):
                 deck_box_service, "prepare_environment", return_value="unused"
             ),
             patch.object(
-                deck_box_service, "unity_load", return_value=SimpleNamespace(objects=[])
+                deck_box_service,
+                "load_bundle",
+                return_value=SimpleNamespace(objects=[]),
             ),
-            patch("builtins.open") as opened,
+            patch.object(deck_box_service, "save_bundle") as saved,
         ):
             with self.assertRaises(ValueError):
                 service.replace_bundle()
-        opened.assert_not_called()
+        saved.assert_not_called()
 
     def test_restore_retains_source_on_failure(self):
         service = deck_box_service.DeckBoxService()

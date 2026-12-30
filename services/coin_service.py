@@ -1,12 +1,12 @@
 from os.path import isfile, join
 
-from UnityPy import load as unity_load
 from UnityPy.enums import TextureFormat
 from typing_extensions import override
 
 from database.models import CoinModel
 from database.objects import session
 from services.unity_service import UnityService
+from unity.bundle_io import load_bundle, save_bundle
 from unity.unity_utils import prepare_environment
 from util.constants import APP_CONFIG
 from util.enums import IconSize
@@ -34,7 +34,7 @@ class CoinService(UnityService):
             (size.value for size in IconSize),
         ):
             bundle_path = prepare_environment(False, bundle)
-            env = unity_load(bundle_path)
+            env = load_bundle(bundle_path)
 
             for obj in env.objects:
                 if obj.type.name != "Texture2D":
@@ -51,8 +51,7 @@ class CoinService(UnityService):
                 data.save()
                 break
 
-            with open(bundle_path, "wb") as bundle_file:
-                bundle_file.write(env.file.save(packer=APP_CONFIG.packer))
+            save_bundle(env, bundle_path, APP_CONFIG.packer)
 
     @override
     def copy_bundle(self) -> None:

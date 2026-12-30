@@ -9,7 +9,7 @@ from pages.ui.wallpaper import Ui_Wallpaper
 from services.wallpaper_service import WallpaperService
 from unity.unity_utils import fetch_bundle_thumb
 from util.constants import IMAGE_FILTER, APP_CONFIG
-from util.ui_util import show_toast
+from util.ui_util import report_errors, show_toast
 from widgets.image_viewer import ImageViewer
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
@@ -105,6 +105,7 @@ class Wallpaper(QtWidgets.QWidget, Ui_Wallpaper):
             return
         self.wallpaperEdit.setText(file_path)
 
+    @report_errors("Wallpaper")
     def _restore(self):
         if self.service.restore_asset():
             self.model.refresh()
@@ -184,8 +185,11 @@ class Wallpaper(QtWidgets.QWidget, Ui_Wallpaper):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Wallpaper")
     def _replace_wallpaper(self):
-        if APP_CONFIG.create_backup and not self.selected.has_backup:
+        if APP_CONFIG.create_backup and not self.service.has_backup(
+            self.selected.bundle_foreground
+        ):
             wallpapers = self.service.bundle
             self.service.bundle = self.selected.bundle_foreground
             self.service.create_backup(self.service.bundle)
