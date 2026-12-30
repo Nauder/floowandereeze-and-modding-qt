@@ -14,7 +14,9 @@ from util.card_art import decode_full_art_entries, set_full_art_entry
 class FullArtService:
     """Use verified live TextAssets; keep the original pairs for per-card undo."""
 
-    KNOWN_BUNDLES = ("22817d01", "a589d3b5")
+    # Fallbacks for data without the bundle; the ETL records the current one.
+    KNOWN_BUNDLES = ("99f84cce", "22817d01", "a589d3b5")
+    METADATA_NAME = "of_card_asset.bytes"
     # The gate is ~1.3 KB; leave generous room for many more overframe cards.
     MAX_GATE_BUNDLE_SIZE = 64 * 1024
     # Newest-first bundles checked automatically; about a second of work.
@@ -61,8 +63,25 @@ class FullArtService:
             return False
         return True
 
+    @classmethod
+    def recorded_bundle(cls):
+        """The gate bundle named in the ETL metadata, if it lists one."""
+        # pylint: disable=import-outside-toplevel
+        from database.models import CardMetadataModel
+        from database.objects import session
+
+        try:
+            entry = (
+                session.query(CardMetadataModel)
+                .filter(CardMetadataModel.name == cls.METADATA_NAME)
+                .first()
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            return None
+        return entry.bundle if entry is not None else None
+
     def locate(self, game_path):
-        """Find the gate: cached, known, remembered, then a bounded search.
+        """Find the gate: cached, recorded, known, remembered, then a search.
 
         Game updates move of_card_asset to new bundle names, so a hard-coded
         list alone goes stale. The bounded search keeps selecting a card fast
@@ -75,9 +94,11 @@ class FullArtService:
             if self._valid(self.path):
                 return self.path
             self.path = None
+        bundles = dict.fromkeys((self.recorded_bundle(), *self.KNOWN_BUNDLES))
         candidates = [
             root / bundle[:2] / bundle
-            for bundle in self.KNOWN_BUNDLES
+            for bundle in bundles
+            if bundle
             for root in self._roots(game_path)
         ]
         remembered = self._remembered_location(game_path)
@@ -151,16 +172,66 @@ class FullArtService:
             pass  # Remembering is a convenience; the located path still works.
         return self.path
 
-    def _backup_path(self):
-        account = sha256(str(Path(self.game_path).resolve()).encode()).hexdigest()[:16]
-        return (
-            Path("backups") / "cards" / "full_art" / account / f"{self.path.name}.bytes"
-        )
-
     @staticmethod
-    def _settings_path(game_path):
-        account = sha256(str(Path(game_path).resolve()).encode()).hexdigest()[:16]
-        return Path("local") / "full_art" / f"{account}.json"
+    def _path_key(game_path):
+        """Older key: a hash of the full Game Path, lost when the game moves."""
+        return sha256(str(Path(game_path).resolve()).encode()).hexdigest()[:16]
+
+    @classmethod
+    def _account_key(cls, game_path):
+        """The account folder (LocalData/<account>), which survives moves."""
+        name = Path(game_path).resolve().name
+        return f"account-{name}" if name else cls._path_key(game_path)
+
+    @classmethod
+    def _keyed_path(cls, folder, game_path, suffix=""):
+        """Path for this account, moving data saved under the older key.
+
+        Data saved before a move used another path's hash, so when the
+        current one has nothing, adopt the only hash-named entry if there
+        is exactly one.
+        """
+        target = folder / f"{cls._account_key(game_path)}{suffix}"
+        if target.exists():
+            return target
+        legacy = folder / f"{cls._path_key(game_path)}{suffix}"
+        if not legacy.exists():
+            # Other accounts in this install keep their own data.
+            local_data = Path(game_path).resolve().parent
+            siblings = {
+                cls._path_key(entry)
+                for entry in (local_data.iterdir() if local_data.is_dir() else ())
+                if entry.is_dir()
+            }
+            orphans = (
+                [
+                    entry
+                    for entry in folder.iterdir()
+                    if len(entry.name) == 16 + len(suffix)
+                    and entry.name.endswith(suffix)
+                    and entry.name[:16] not in siblings
+                    and all(c in "0123456789abcdef" for c in entry.name[:16])
+                    and (entry.is_dir() if not suffix else entry.is_file())
+                ]
+                if folder.is_dir()
+                else []
+            )
+            if len(orphans) != 1:
+                return target
+            legacy = orphans[0]
+        try:
+            os.replace(legacy, target)
+        except OSError:
+            return legacy  # Keep using the old data rather than losing it.
+        return target
+
+    def _backup_path(self):
+        folder = Path("backups") / "cards" / "full_art"
+        return self._keyed_path(folder, self.game_path) / f"{self.path.name}.bytes"
+
+    @classmethod
+    def _settings_path(cls, game_path):
+        return cls._keyed_path(Path("local") / "full_art", game_path, ".json")
 
     def saved_settings(self, game_path):
         """Read per-profile choices independently of bundle names and backups."""

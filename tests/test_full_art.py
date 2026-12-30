@@ -69,6 +69,10 @@ class FullArtServiceTests(unittest.TestCase):
                 ),
             )
 
+        # Keep the app database out of these tests; see test_recorded_bundle.
+        recorded = patch.object(FullArtService, "recorded_bundle", return_value=None)
+        self.recorded = recorded.start()
+        self.addCleanup(recorded.stop)
         patcher = patch("services.full_art_service.unity_load", side_effect=load)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -143,6 +147,35 @@ class FullArtServiceTests(unittest.TestCase):
         self.service.set_enabled(self.game_path, 50, True, "LZ4")
         self.assertEqual(self.service.reapply_all("another-profile", "LZ4"), 0)
 
+    def test_choices_survive_moving_the_game(self):
+        old = Path("old", "LocalData", "56b55645")
+        legacy = Path("local", "full_art", f"{FullArtService._path_key(old)}.json")
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text('{"50": [50, 50]}', encoding="utf-8")
+        # Another account of the new install keeps its own older file.
+        other = Path("new", "LocalData", "0badf00d")
+        other.mkdir(parents=True)
+        other_file = legacy.with_name(f"{FullArtService._path_key(other)}.json")
+        other_file.write_text("{}", encoding="utf-8")
+
+        moved = str(Path("new", "LocalData", "56b55645").resolve())
+        self.assertEqual(self.service.saved_settings(moved), {"50": [50, 50]})
+        self.assertFalse(legacy.exists())
+        self.assertTrue(other_file.exists())
+        self.assertEqual(
+            self.service._settings_path(moved).name, "account-56b55645.json"
+        )
+        self.assertEqual(self.service.saved_settings(str(other.resolve())), {})
+
+    def test_backups_move_to_the_account_folder(self):
+        self.service.set_enabled(self.game_path, 22811, False, "LZ4")
+        backups = Path("backups", "cards", "full_art")
+        self.assertEqual([p.name for p in backups.iterdir()], ["account-game"])
+        # Backups from before this change are adopted too.
+        (backups / "account-game").rename(backups / "0123456789abcdef")
+        self.service.set_enabled(self.game_path, 22811, True, "LZ4")
+        self.assertIn((22811, 17069), decode_full_art_entries(self.path.read_bytes()))
+
     def test_corrupt_saved_choices_leave_live_bundle_unchanged(self):
         path = self.service._settings_path(self.game_path)
         path.parent.mkdir(parents=True)
@@ -215,6 +248,10 @@ class FullArtLocationTests(unittest.TestCase):
                 ]
             )
 
+        # Keep the app database out of these tests; see test_recorded_bundle.
+        recorded = patch.object(FullArtService, "recorded_bundle", return_value=None)
+        self.recorded = recorded.start()
+        self.addCleanup(recorded.stop)
         patcher = patch("services.full_art_service.unity_load", side_effect=load)
         self.load = patcher.start()
         self.addCleanup(patcher.stop)
@@ -230,7 +267,7 @@ class FullArtLocationTests(unittest.TestCase):
     def test_relocated_gate_is_found_newest_first_and_remembered(self):
         for index in range(20):
             self.bundle(f"{index:02x}old0000", b"other", age=1000 + index)
-        moved = self.bundle("99f84cce", self.GATE + pairs((1, 0)))
+        moved = self.bundle("77f84cce", self.GATE + pairs((1, 0)))
         self.bundle("aa000000", b"x" * (FullArtService.MAX_GATE_BUNDLE_SIZE + 1))
         self.assertEqual(FullArtService().locate(self.game_path), moved)
         # Newest first: the moved gate is checked before the older bundles.
@@ -239,6 +276,14 @@ class FullArtLocationTests(unittest.TestCase):
         self.load.reset_mock()
         self.assertEqual(FullArtService().locate(self.game_path), moved)
         self.assertEqual(self.load.call_count, 1)  # remembered, no search
+
+    def test_recorded_bundle_is_used_without_searching(self):
+        for index in range(20):
+            self.bundle(f"{index:02x}new0000", b"other", age=index)
+        gate = self.bundle("12345678", self.GATE + pairs((1, 0)), age=10**6)
+        self.recorded.return_value = "12345678"
+        self.assertEqual(FullArtService().locate(self.game_path), gate)
+        self.assertEqual(self.load.call_count, 1)
 
     def test_stale_location_falls_back_to_search(self):
         first = self.bundle("11111111", self.GATE + pairs((1, 0)))

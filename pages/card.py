@@ -32,7 +32,7 @@ from services.card_service import CardService
 from unity.unity_utils import fetch_bundle_thumb
 from util.constants import IMAGE_FILTER, APP_CONFIG
 from util.python_utils import remove_alt_tags
-from util.ui_util import search_overframe_data, show_toast
+from util.ui_util import busy_cursor, search_overframe_data, show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -455,11 +455,13 @@ class Card(ResponsivePageMixin, QWidget, Ui_Card):
                 # This is done in a pretty inefficient way, but one missing
                 # card and the game can break, so everything needs to be
                 # updated before any changes, in case of any CARD_* file update.
+                # The first edit after a game update may search for moved files.
                 try:
-                    if name != remove_alt_tags(self.selected.name):
-                        self.service.replace_name(name)
-                    if description != self.selected.description:
-                        self.service.replace_description(description)
+                    with busy_cursor():
+                        if name != remove_alt_tags(self.selected.name):
+                            self.service.replace_name(name)
+                        if description != self.selected.description:
+                            self.service.replace_description(description)
                 except (OSError, RuntimeError) as error:
                     logger.exception("Card text could not be saved")
                     show_toast(
@@ -521,14 +523,15 @@ class Card(ResponsivePageMixin, QWidget, Ui_Card):
             return
 
         try:
-            changed_cards, replacements = self.service.replace_text_with_regex(
-                pattern,
-                replacement,
-                replace_names,
-                replace_descriptions,
-                None if all_cards else self.selected,
-                cards=cards,
-            )
+            with busy_cursor():
+                changed_cards, replacements = self.service.replace_text_with_regex(
+                    pattern,
+                    replacement,
+                    replace_names,
+                    replace_descriptions,
+                    None if all_cards else self.selected,
+                    cards=cards,
+                )
         except (OSError, RuntimeError, ValueError, IndexError, re.error) as error:
             logger.exception("Card regular-expression replacement failed")
             show_toast(

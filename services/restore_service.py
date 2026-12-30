@@ -78,6 +78,7 @@ def _face_restorer():
         if face is None:
             return None
         service.key = face.key
+        service.name = face.name
         return service.restore_asset(stem)
 
     return restore

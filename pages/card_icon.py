@@ -33,6 +33,7 @@ from pages.models.card_icon_list_model import CardIconListModel
 from pages.ui.card_icon import Ui_CardIcon
 from services.card_icon_service import CardIconService
 from util.constants import IMAGE_FILTER, APP_CONFIG
+from util.image_utils import slugify
 from util.ui_util import show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
@@ -481,7 +482,8 @@ class CardIcon(ResponsivePageMixin, QtWidgets.QWidget, Ui_CardIcon):
             )
             return
 
-        if self.service.restore_asset(self.selected.name):
+        # Backups are saved under the slugified name (see create_backup).
+        if self.service.restore_asset(slugify(self.selected.name)):
             # Refresh displays
             self.model.refresh(force_reload=True)
             self._load_current_icon_display()

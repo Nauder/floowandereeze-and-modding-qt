@@ -4,7 +4,8 @@ from typing_extensions import override
 from database.models import FaceModel
 from database.objects import session
 from pages.models.asset_list_model import AssetListModel
-from unity.unity_utils import batch_fetch_unity3d_images
+from services.face_service import FaceService
+from unity.unity_utils import pil_to_icon
 
 
 class FaceListModel(AssetListModel):
@@ -18,18 +19,13 @@ class FaceListModel(AssetListModel):
         self.assets = session.query(FaceModel).all()
 
         if self.assets:
-            # Create a mapping of key to bundle for batch fetching
-            key_to_bundle = {face.key: str(face.key) for face in self.assets}
-
-            # Fetch all thumbnails in batch
-            thumbnails = batch_fetch_unity3d_images(
-                [face.key for face in self.assets], (128, 181)
+            # Faces are found by texture name; keys go stale after game updates.
+            images = FaceService().fetch_images(
+                {face.name: face.key for face in self.assets}, (128, 181)
             )
-
-            # Assign thumbnails to faces
             for face in self.assets:
-                if face.key in thumbnails:
-                    face.thumb = thumbnails[face.key]
+                if face.name in images:
+                    face.thumb = pil_to_icon(images[face.name])
 
     def data(self, index, role):
         if role == Qt.DisplayRole:

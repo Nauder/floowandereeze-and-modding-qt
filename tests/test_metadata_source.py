@@ -51,7 +51,7 @@ class SourceTests(unittest.TestCase):
     def test_original_default_source_omits_branch_ref(self):
         self.assertEqual(
             update_service._github_source(),
-            ("Nauder", "floowandereeze-and-modding-etl", {}),
+            ("Nauder", "floowandereeze-and-modding-etl", "HEAD"),
         )
         config = models.AppConfig()
         self.session.add(config)
@@ -60,7 +60,7 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(config.metadata_branch, "")
         self.assertEqual(
             update_service._github_source(),
-            ("Nauder", "floowandereeze-and-modding-etl", {}),
+            ("Nauder", "floowandereeze-and-modding-etl", "HEAD"),
         )
 
     def test_version_and_parquet_share_saved_repo_and_slash_branch(self):
@@ -72,24 +72,20 @@ class SourceTests(unittest.TestCase):
         )
         self.session.commit()
         response = MagicMock()
-        response.json.return_value = {
-            "download_url": "https://example.invalid/branch-specific-file"
-        }
-        response.text = "2026-10-12"
+        response.content = b"2026-10-12"
         with patch.object(update_service.requests, "get", return_value=response) as get:
             self.assertEqual(
                 update_service.get_github_raw_file("data/version.txt"), "2026-10-12"
             )
+            # One raw download; the rate-limited REST API is never called.
+            get.assert_called_once()
             self.assertEqual(
-                get.call_args_list[0].args[0],
-                "https://api.github.com/repos/Example/etl/contents/data/version.txt",
+                get.call_args.args[0],
+                "https://raw.githubusercontent.com/Example/etl/"
+                "feature/summon-animations/data/version.txt",
             )
-            self.assertEqual(
-                get.call_args_list[0].kwargs["params"],
-                {"ref": "feature/summon-animations"},
-            )
-            self.assertNotIn("params", get.call_args_list[1].kwargs)
         frame = DataFrame({"test": [1]})
+        response.content = b"parquet bytes"
         with (
             patch.object(update_service.requests, "get", return_value=response) as get,
             patch.object(update_service, "read_parquet", return_value=frame) as parquet,
@@ -101,11 +97,29 @@ class SourceTests(unittest.TestCase):
                 frame,
             )
             self.assertEqual(
-                get.call_args.kwargs["params"], {"ref": "feature/summon-animations"}
+                get.call_args.args[0],
+                "https://raw.githubusercontent.com/Example/etl/"
+                "feature/summon-animations/data/summon_animations.parquet",
             )
-            parquet.assert_called_once_with(
-                "https://example.invalid/branch-specific-file"
-            )
+            self.assertEqual(parquet.call_args.args[0].getvalue(), b"parquet bytes")
+
+    def test_blank_branch_downloads_default_branch_and_keeps_404(self):
+        response = MagicMock()
+        response.status_code = 404
+        error = update_service.HTTPError("404 Not Found", response=response)
+        response.raise_for_status.side_effect = error
+        with patch.object(update_service.requests, "get", return_value=response) as get:
+            with self.assertRaises(update_service.HTTPError) as raised:
+                update_service.get_github_parquet_file("data/music.parquet")
+        self.assertEqual(
+            get.call_args.args[0],
+            "https://raw.githubusercontent.com/Nauder/"
+            "floowandereeze-and-modding-etl/HEAD/data/music.parquet",
+        )
+        # Optional datasets rely on the status code to treat 404 as "not published".
+        self.assertEqual(raised.exception.response.status_code, 404)
+        with patch.object(update_service.requests, "get", return_value=response):
+            self.assertIsNone(update_service._optional_parquet("data/music.parquet"))
 
     def test_explicit_overrides_and_blank_branch(self):
         self.session.add(
@@ -116,10 +130,10 @@ class SourceTests(unittest.TestCase):
         self.session.commit()
         self.assertEqual(
             update_service._github_source("Other", "repo", "release"),
-            ("Other", "repo", {"ref": "release"}),
+            ("Other", "repo", "release"),
         )
         self.assertEqual(
-            update_service._github_source(branch=""), ("Example", "etl", {})
+            update_service._github_source(branch=""), ("Example", "etl", "HEAD")
         )
 
     def test_validation_rejects_invalid_repo_and_whitespace_ref(self):
@@ -377,6 +391,41 @@ class SourceUiTests(unittest.TestCase):
                 self.config.metadata_last_source,
                 metadata_source_key(DEFAULT_METADATA_REPOSITORY, "another-branch"),
             )
+
+            # One failing step keeps what the other steps saved, before and after it.
+            def rename(name):
+                def update():
+                    card = self.session.query(models.CardOcgModel).one()
+                    card.name = name
+
+                return update
+
+            def fail():
+                self.session.query(models.MusicModel).one().name = "Discarded"
+                raise ValueError("Invalid dataset")
+
+            config_page.show_toast.reset_mock()
+            with (
+                patch.object(config_page, "update_cards", side_effect=rename("A")),
+                patch.object(config_page, "update_summon_animations", side_effect=fail),
+                patch.object(
+                    config_page,
+                    "update_music",
+                    side_effect=lambda: self.session.add(
+                        models.MusicModel(bundle="0000000b", name="BGM_NEW")
+                    ),
+                ),
+            ):
+                self.page._get_data()
+            self.session.rollback()
+            self.assertEqual(self.session.query(models.CardOcgModel).one().name, "A")
+            self.assertEqual(
+                {track.name for track in self.session.query(models.MusicModel)},
+                {"BGM_MENU_01", "BGM_NEW"},
+            )
+            message = config_page.show_toast.call_args.args[2]
+            self.assertIn("summon animations", message)
+            self.assertNotIn("music", message)
 
 
 if __name__ == "__main__":

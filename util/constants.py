@@ -35,6 +35,22 @@ BG_TEMPLATE: str = """
         background-color: rgba(12, 12, 12, 0.7);
     }
     
+    QAbstractSpinBox {
+        background-color: rgba(12, 12, 12, 0.7);
+        color: white;
+        border: 1px solid #2f2f2f;
+        border-radius: 3px;
+        padding: 2px 4px;
+    }
+
+    QAbstractSpinBox:focus {
+        border-color: #15a06f;
+    }
+
+    QAbstractSpinBox:disabled {
+        color: #858585;
+    }
+
     .QPushButton {
         background-color: #171717;
         color: white;

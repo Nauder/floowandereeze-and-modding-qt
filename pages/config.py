@@ -63,7 +63,7 @@ from util.python_utils import (
     find_steam_master_duel_paths,
     is_valid_game_path,
 )
-from util.ui_util import search_overframe_data, show_toast
+from util.ui_util import busy_cursor, search_overframe_data, show_toast
 from widgets.ux import set_button_roles
 
 logger = logging.getLogger(__name__)
@@ -532,14 +532,17 @@ class Config(QWidget, Ui_Config):
             )  # Remove cancel button since we can't cancel the update
             progress.show()
 
-            errors = []
+            failed = []
 
-            def run_update(task):
+            def run_update(name, task):
                 try:
                     task()
-                except Exception as error:
-                    logger.exception("Metadata update failed")
-                    errors.append(str(error))
+                    session.commit()
+                except Exception:  # pylint: disable=broad-exception-caught
+                    # Discard only this step; earlier steps are already saved.
+                    logger.exception("Metadata update failed: %s", name)
+                    session.rollback()
+                    failed.append(name)
 
             for task_index, (task_name, update_task) in enumerate(
                 update_tasks, start=1
@@ -547,19 +550,20 @@ class Config(QWidget, Ui_Config):
                 progress.setLabelText(
                     f"Updating {task_name} ({task_index}/{len(update_tasks)})"
                 )
-                thread = Thread(target=run_update, args=(update_task,))
+                thread = Thread(target=run_update, args=(task_name, update_task))
                 thread.start()
                 thread.join()
                 progress.setValue(task_index)
 
             progress.close()
 
-            if errors:
-                session.rollback()
+            if failed:
+                # Leave the version alone so the next Check retries every step.
                 show_toast(
                     self,
                     "Update",
-                    f"Data update failed: {errors[0]}",
+                    f"Could not update {', '.join(failed)}. The rest was updated; "
+                    "see the log for details.",
                     ToastPreset.ERROR_DARK,
                 )
                 return
@@ -756,7 +760,8 @@ class Config(QWidget, Ui_Config):
 
         card_service = CardService()
         try:
-            success_count = card_service.restore_text_edits(modified_cards)
+            with busy_cursor():
+                success_count = card_service.restore_text_edits(modified_cards)
         except (OSError, RuntimeError, ValueError) as error:
             logger.exception("Text edits could not be restored")
             show_toast(

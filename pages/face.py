@@ -9,8 +9,8 @@ from database.models import FaceModel
 from pages.base_responsive_page import ResponsivePageMixin
 from pages.models.face_list_model import FaceListModel
 from pages.ui.face import Ui_Face
-from services.face_service import FaceService
-from unity.unity_utils import fetch_unity3d_image
+from services.face_service import FaceService, FaceTextureError
+from unity.unity_utils import pil_to_icon
 from util.constants import IMAGE_FILTER, APP_CONFIG
 from util.image_utils import slugify
 from util.ui_util import show_toast
@@ -93,8 +93,22 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
         self.extractButton.clicked.connect(self._extract_texture)
         self.restoreButton.clicked.connect(self._restore)
 
+    def _show_current(self) -> None:
+        images = self.service.fetch_images(
+            {self.service.name: self.service.key}, (256, 375)
+        )
+        if self.service.name in images:
+            self.current.setPixmap(
+                pil_to_icon(images[self.service.name]).pixmap(256, 375)
+            )
+
     def _restore(self) -> None:
-        if self.service.restore_asset(slugify(self.selected.name)):
+        try:
+            restored = self.service.restore_asset(slugify(self.selected.name))
+        except FaceTextureError as error:
+            show_toast(self, "Backup", str(error), ToastPreset.ERROR_DARK)
+            return
+        if restored:
             self.model.refresh()
             show_toast(
                 self,
@@ -110,10 +124,9 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
     def _on_face_clicked(self, index) -> None:
         self.selected = self.model.assets[index.row()]
 
-        icon = fetch_unity3d_image(self.selected.key, (256, 375))
-        if icon:
-            self.current.setPixmap(icon.pixmap(256, 375))
         self.service.key = self.selected.key
+        self.service.name = self.selected.name
+        self._show_current()
         self.bundle.setText(f"Editing {self.selected.name} ({self.selected.key})")
 
         self.replaceButton.setEnabled(True)
@@ -130,7 +143,11 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
             self._set_image(local_file)
 
     def _extract_texture(self) -> None:
-        self.service.extract_texture(self.service.key)
+        try:
+            self.service.extract_texture(self.selected.name)
+        except FaceTextureError as error:
+            show_toast(self, "Face Extraction", str(error), ToastPreset.ERROR_DARK)
+            return
         show_toast(
             self,
             "Face Extraction",
@@ -139,15 +156,20 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
         )
 
     def _replace(self) -> None:
-        if APP_CONFIG.create_backup and not self.selected.has_backup:
-            self.service.extract_texture(self.selected.name, backup=True)
-            self.model.set_backup_state(self.selected.id, True)
+        try:
+            # Backups taken with outdated keys hold another texture: retake them.
+            if APP_CONFIG.create_backup and not self.service.has_valid_backup(
+                self.selected.name
+            ):
+                self.service.extract_texture(self.selected.name, backup=True)
+                self.model.set_backup_state(self.selected.id, True)
 
-        self.service.replace_bundle()
+            self.service.replace_bundle()
+        except FaceTextureError as error:
+            show_toast(self, "Face", str(error), ToastPreset.ERROR_DARK)
+            return
         self.model.refresh()
-        icon = fetch_unity3d_image(self.service.key, (256, 375))
-        if icon:
-            self.current.setPixmap(icon.pixmap(256, 375))
+        self._show_current()
 
         show_toast(
             self, "Face", "Card Face replacement successful", ToastPreset.SUCCESS_DARK

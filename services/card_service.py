@@ -1,4 +1,5 @@
-from os.path import basename, splitext
+from os.path import basename, isfile, splitext
+from pathlib import Path
 
 from UnityPy import load as unity_load
 from UnityPy.enums import TextureFormat
@@ -21,10 +22,19 @@ from util.python_utils import replace_entry
 
 class CardService(UnityService):
 
+    # Card text files the editor reads and writes, by container path suffix.
+    CARD_TEXT_FILES = ("card_desc.bytes", "card_indx.bytes", "card_name.bytes")
+    CARD_TEXT_CONTAINER = "/card/data/"
+    CARD_TEXT_LANGUAGE = "/en-us/"
+    # Card text bundles are tens of KB to under a MB; skip everything else.
+    MIN_TEXT_BUNDLE_SIZE = 16 * 1024
+    MAX_TEXT_BUNDLE_SIZE = 2 * 1024 * 1024
+
     def __init__(self):
         super().__init__("cards")
         self.unity_file: bool = False
         self.full_art = FullArtService()
+        self._text_searched = None
 
     def get_art_details(self):
         """Read the art ID and dimensions from the selected texture, not DB IDs."""
@@ -118,6 +128,108 @@ class CardService(UnityService):
             "Card text was not changed."
         )
 
+    def locate_card_text(self) -> dict[str, str]:
+        """Search LocalData for the card text bundles, newest first.
+
+        Game updates move CARD_Desc, CARD_Indx and CARD_Name to new bundles,
+        and the update that moves them rewrites them, so they are among the
+        newest files. Returns the bundle name of each file found.
+        """
+        candidates = []
+        for path in (Path(APP_CONFIG.game_path) / "0000").glob("*/*"):
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            if (
+                path.is_file()
+                and self.MIN_TEXT_BUNDLE_SIZE
+                <= info.st_size
+                <= self.MAX_TEXT_BUNDLE_SIZE
+            ):
+                candidates.append((info.st_mtime, path))
+        candidates.sort(key=lambda item: item[0], reverse=True)
+
+        found = {}
+        wanted = set(self.CARD_TEXT_FILES)
+        asset_names = {self._text_asset_name(name) for name in wanted}
+        for _, path in candidates:
+            try:
+                # Load bytes so no file handle stays open on Windows.
+                env = unity_load(path.read_bytes())
+                # Reading the container is slow; only do it for card text.
+                if not any(
+                    obj.type.name == "TextAsset"
+                    and (obj.peek_name() or "").casefold() in asset_names
+                    for obj in env.objects
+                ):
+                    continue
+                container = env.container
+            except Exception:  # pylint: disable=broad-exception-caught
+                continue  # Not a readable bundle.
+            for asset_path in container.keys():
+                folded = asset_path.casefold()
+                name = folded.rsplit("/", 1)[-1]
+                if (
+                    name in wanted
+                    and self.CARD_TEXT_CONTAINER in folded
+                    and self.CARD_TEXT_LANGUAGE in folded
+                ):
+                    found[name] = path.name
+                    wanted.discard(name)
+            if not wanted:
+                break
+        return found
+
+    def _relocate_card_text(self) -> None:
+        """Point the card text rows at the bundles that now hold them.
+
+        Searches at most once per game path and session; a miss would
+        otherwise repeat the slow search for every file and edit.
+        """
+        if self._text_searched == APP_CONFIG.game_path:
+            return
+        self._text_searched = APP_CONFIG.game_path
+        found = self.locate_card_text()
+        entries = session.query(CardMetadataModel).all()
+        moves = {
+            entry: found[entry.name]
+            for entry in entries
+            if entry.name in found and entry.bundle != found[entry.name]
+        }
+        # Bundles are unique: release them from stale rows before assigning.
+        targets = set(moves.values())
+        for entry in entries:
+            if entry.bundle in targets:
+                entry.bundle = f"~{entry.id}"
+        session.flush()
+        for entry, bundle in moves.items():
+            entry.bundle = bundle
+        session.flush()
+
+    def _read_text_asset(self, entry: CardMetadataModel):
+        f_path = prepare_environment(False, entry.bundle)
+        if not isfile(f_path):
+            return None
+        env = unity_load(f_path)
+        try:
+            return f_path, env, self._get_text_asset(env, entry.name)
+        except RuntimeError:
+            return None
+
+    def _load_text_asset(self, entry: CardMetadataModel):
+        """Load a card text TextAsset, searching for it if its bundle moved."""
+        loaded = self._read_text_asset(entry)
+        if loaded is None:
+            self._relocate_card_text()
+            loaded = self._read_text_asset(entry)
+        if loaded is None:
+            raise RuntimeError(
+                f"Could not find the {entry.name} TextAsset in the game files. "
+                "Card text was not changed."
+            )
+        return loaded
+
     def update_card_files(self) -> None:
 
         metadata: list[CardMetadataModel] = (
@@ -133,9 +245,7 @@ class CardService(UnityService):
         )
 
         for entry in metadata:
-            f_path = prepare_environment(False, entry.bundle)
-            env = unity_load(f_path)
-            data = self._get_text_asset(env, entry.name)
+            _, _, data = self._load_text_asset(entry)
             entry.data = self._script_to_bytes(data.m_Script)
 
         session.commit()
@@ -143,9 +253,7 @@ class CardService(UnityService):
         decrypt_desc_indx_name()
 
     def replace_card_data(self, file: CardMetadataModel, metadata):
-        f_path = prepare_environment(False, file.bundle)
-        env = unity_load(f_path)
-        data = self._get_text_asset(env, file.name)
+        f_path, env, data = self._load_text_asset(file)
         data.m_Script = self._bytes_to_script(metadata)
         data.save()
 

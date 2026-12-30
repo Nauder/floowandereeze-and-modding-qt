@@ -3,6 +3,9 @@ This module provides functionality to update the database with the latest data f
 source.
 """
 
+from io import BytesIO
+from urllib.parse import quote
+
 import requests
 from requests.exceptions import RequestException, Timeout, HTTPError
 from pandas import read_parquet, DataFrame, isna
@@ -33,9 +36,16 @@ from util.metadata_source import (
     normalize_metadata_source,
 )
 
+# raw.githubusercontent.com resolves HEAD to the repository's default branch.
+DEFAULT_REF = "HEAD"
+RAW_URL = "https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}"
+
 
 def _github_source(owner=None, repo=None, branch=None):
-    """Read persisted settings for version text and every metadata dataset."""
+    """Read persisted settings for version text and every metadata dataset.
+
+    Returns the owner, repository and ref; a blank branch becomes HEAD.
+    """
     config = session.query(AppConfig).first()
     repository, selected_branch = normalize_metadata_source(
         getattr(config, "metadata_repository", None) or DEFAULT_METADATA_REPOSITORY,
@@ -47,108 +57,69 @@ def _github_source(owner=None, repo=None, branch=None):
     _, branch = normalize_metadata_source(
         f"{owner}/{repo}", selected_branch if branch is None else branch
     )
-    return owner, repo, {"ref": branch} if branch else {}
+    return owner, repo, branch or DEFAULT_REF
+
+
+def _download(path: str, owner=None, repo=None, branch=None) -> bytes:
+    """Download a repository file straight from raw.githubusercontent.com.
+
+    The REST contents API allows only 60 unauthenticated requests an hour per
+    IP, and a full update needs about 16 files, so users sharing an IP ran out.
+    Raw downloads don't count against that limit.
+
+    :raises HTTPError: If GitHub answers with an error status, such as 404
+    :raises Timeout: If the request times out
+    :raises RequestException: For other request-related errors
+    """
+    owner, repo, ref = _github_source(owner, repo, branch)
+    url = RAW_URL.format(
+        owner=owner, repo=repo, ref=quote(ref, safe="/"), path=quote(path, safe="/")
+    )
+    try:
+        response = requests.get(url, timeout=30)
+        response.raise_for_status()
+        return response.content
+    except Timeout as e:
+        raise Timeout(f"Request timed out: {str(e)}") from e
+    except HTTPError as e:
+        raise HTTPError(f"GitHub download failed: {str(e)}", response=e.response) from e
+    except RequestException as e:
+        raise RequestException(f"Request failed: {str(e)}") from e
 
 
 def get_github_raw_file(path: str, owner=None, repo=None, branch=None) -> str:
     """
-    Fetch a raw file from a private GitHub repository using GitHub REST API.
+    Fetch a text file from the metadata repository.
 
+    :param path: Path to the file in the repository.
     :param owner: GitHub username or organization name that owns the repository.
     :param repo: Repository name.
-    :param path: Path to the file in the repository.
     :param branch: Branch/ref override; blank follows the repository default.
         Omitted source arguments use saved Configuration settings.
 
-    :return: The raw content of the file.
-    :raises HTTPError: If the GitHub API request fails
-    :raises Timeout: If the request times out
-    :raises RequestException: For other request-related errors
-    :raises ValueError: If the response doesn't contain a download URL
+    :return: The text content of the file.
+    :raises HTTPError, Timeout, RequestException: See ``_download``.
     """
-    owner, repo, params = _github_source(owner, repo, branch)
-    # GitHub API URL for repository contents
-    url = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
-
-    # Headers for authentication
-    headers = {"Accept": "application/vnd.github.v3+json"}
-
-    try:
-        # Send a GET request to fetch file metadata
-        response = requests.get(url, headers=headers, params=params, timeout=10)
-        response.raise_for_status()  # Raises HTTPError for bad responses
-
-        file_data = response.json()
-
-        # Extract the download URL from the response
-        if "download_url" not in file_data:
-            raise ValueError("No download URL found in the response.")
-
-        raw_url = file_data["download_url"]
-
-        # Send a second GET request to fetch the raw file content
-        raw_response = requests.get(raw_url, headers=headers, timeout=10)
-        raw_response.raise_for_status()
-
-        return raw_response.text
-
-    except Timeout as e:
-        raise Timeout(f"Request timed out: {str(e)}") from e
-    except HTTPError as e:
-        raise HTTPError(
-            f"GitHub API request failed: {str(e)}", response=e.response
-        ) from e
-    except RequestException as e:
-        raise RequestException(f"Request failed: {str(e)}") from e
+    return _download(path, owner, repo, branch).decode("utf-8")
 
 
 def get_github_parquet_file(path: str, owner=None, repo=None, branch=None) -> DataFrame:
     """
-    Fetch a raw file from a private GitHub repository using GitHub REST API.
+    Fetch a parquet file from the metadata repository.
 
+    :param path: Path to the file in the repository.
     :param owner: GitHub username or organization name that owns the repository.
     :param repo: Repository name.
-    :param path: Path to the file in the repository.
     :param branch: Branch/ref override; blank follows the repository default.
         Omitted source arguments use saved Configuration settings.
 
-    :return: The raw content of the file as a pandas DataFrame.
-    :raises HTTPError: If the GitHub API request fails
-    :raises Timeout: If the request times out
-    :raises RequestException: For other request-related errors
-    :raises ValueError: If the response doesn't contain a download URL
+    :return: The file as a pandas DataFrame.
+    :raises HTTPError, Timeout, RequestException: See ``_download``.
     :raises EmptyDataError: If the parquet file is empty or invalid
     """
-    owner, repo, params = _github_source(owner, repo, branch)
-    # GitHub API URL for repository contents
-    url = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
-
-    # Headers for authentication
-    headers = {"Accept": "application/vnd.github.v3+json"}
-
+    content = _download(path, owner, repo, branch)
     try:
-        # Send a GET request to fetch file metadata
-        response = requests.get(url, headers=headers, params=params, timeout=10)
-        response.raise_for_status()
-
-        file_data = response.json()
-
-        # Extract the download URL from the response
-        if "download_url" not in file_data:
-            raise ValueError("No download URL found in the response.")
-
-        raw_url = file_data["download_url"]
-
-        return read_parquet(raw_url)
-
-    except Timeout as e:
-        raise Timeout(f"Request timed out: {str(e)}") from e
-    except HTTPError as e:
-        raise HTTPError(
-            f"GitHub API request failed: {str(e)}", response=e.response
-        ) from e
-    except RequestException as e:
-        raise RequestException(f"Request failed: {str(e)}") from e
+        return read_parquet(BytesIO(content))
     except EmptyDataError as e:
         raise EmptyDataError(f"Failed to read parquet file: {str(e)}") from e
 
