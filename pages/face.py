@@ -9,11 +9,11 @@ from database.models import FaceModel
 from pages.base_responsive_page import ResponsivePageMixin
 from pages.models.face_list_model import FaceListModel
 from pages.ui.face import Ui_Face
-from services.face_service import FaceService, FaceTextureError
+from services.face_service import FaceService
 from unity.unity_utils import pil_to_icon
 from util.constants import IMAGE_FILTER, APP_CONFIG
 from util.image_utils import slugify
-from util.ui_util import show_toast
+from util.ui_util import busy_cursor, report_errors, show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -94,20 +94,16 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
         self.restoreButton.clicked.connect(self._restore)
 
     def _show_current(self) -> None:
-        images = self.service.fetch_images(
-            {self.service.name: self.service.key}, (256, 375)
-        )
+        images = self.service.fetch_images([self.service.name], (256, 375))
         if self.service.name in images:
             self.current.setPixmap(
                 pil_to_icon(images[self.service.name]).pixmap(256, 375)
             )
 
+    @report_errors("Backup")
     def _restore(self) -> None:
-        try:
+        with busy_cursor():
             restored = self.service.restore_asset(slugify(self.selected.name))
-        except FaceTextureError as error:
-            show_toast(self, "Backup", str(error), ToastPreset.ERROR_DARK)
-            return
         if restored:
             self.model.refresh()
             show_toast(
@@ -124,10 +120,9 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
     def _on_face_clicked(self, index) -> None:
         self.selected = self.model.assets[index.row()]
 
-        self.service.key = self.selected.key
         self.service.name = self.selected.name
         self._show_current()
-        self.bundle.setText(f"Editing {self.selected.name} ({self.selected.key})")
+        self.bundle.setText(f"Editing {self.selected.name}")
 
         self.replaceButton.setEnabled(True)
         self.extractButton.setEnabled(True)
@@ -142,12 +137,9 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
 
             self._set_image(local_file)
 
+    @report_errors("Face Extraction")
     def _extract_texture(self) -> None:
-        try:
-            self.service.extract_texture(self.selected.name)
-        except FaceTextureError as error:
-            show_toast(self, "Face Extraction", str(error), ToastPreset.ERROR_DARK)
-            return
+        self.service.extract_texture(self.selected.name)
         show_toast(
             self,
             "Face Extraction",
@@ -155,8 +147,9 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Face")
     def _replace(self) -> None:
-        try:
+        with busy_cursor():
             # Backups taken with outdated keys hold another texture: retake them.
             if APP_CONFIG.create_backup and not self.service.has_valid_backup(
                 self.selected.name
@@ -165,9 +158,6 @@ class Face(ResponsivePageMixin, QtWidgets.QWidget, Ui_Face):
                 self.model.set_backup_state(self.selected.id, True)
 
             self.service.replace_bundle()
-        except FaceTextureError as error:
-            show_toast(self, "Face", str(error), ToastPreset.ERROR_DARK)
-            return
         self.model.refresh()
         self._show_current()
 

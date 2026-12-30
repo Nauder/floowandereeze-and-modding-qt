@@ -1,22 +1,30 @@
 """Card face editing.
 
-Faces live in ``data.unity3d`` as ``card_frameNN`` textures. The ETL records
-their path IDs as keys, but those IDs shift when the game updates, so a stale
-key can point at an unrelated texture (the duel timer, effects, UI). Faces are
-therefore always resolved by texture name; the key only breaks ties.
+The game reads card faces from the downloaded CardPictureSetting bundle, as
+``card_frameNN`` textures. Copies also remain in ``data.unity3d``, but the game
+no longer uses them, so editing those changes nothing on screen.
+
+Each texture name appears twice in the bundle, once per quality level, and both
+are edited together. The ETL's face keys are path IDs in ``data.unity3d``, so
+faces are always found by texture name instead.
 """
 
 from os import makedirs
 from os.path import join, isfile
 
 from PIL import Image
-from UnityPy import load as unity_load
 from UnityPy.enums import TextureFormat
 from typing_extensions import override
 
 from services.unity_service import UnityService
-from util.constants import APP_CONFIG, FILE
+from unity.bundle_io import load_bundle, save_bundle
+from unity.unity_utils import prepare_environment
+from util.constants import APP_CONFIG
 from util.image_utils import convert_image, slugify
+
+# Bundles are named after the CRC32 of their asset path, so this name is stable:
+# crc32("Card/ScriptableObjects/CardPictureSetting").
+FACE_BUNDLE = "0e5c5d56"
 
 # Face names (as stored in the database) to their texture names.
 FACE_TEXTURES = {
@@ -47,9 +55,14 @@ class FaceTextureError(ValueError):
     """The face texture can't be found, or a backup doesn't hold a face."""
 
 
-def unity_file_path() -> str:
-    """Path of data.unity3d for the selected installation."""
-    return join(APP_CONFIG.game_path[:-18], "masterduel_Data", FILE["UNITY"])
+def face_bundle_path() -> str:
+    """Path of the bundle holding the card faces, preferring LocalData."""
+    path = prepare_environment(False, FACE_BUNDLE)
+    if not isfile(path):
+        streaming = prepare_environment(True, FACE_BUNDLE)
+        if isfile(streaming):
+            return streaming
+    return path
 
 
 def texture_name(face_name: str) -> str:
@@ -60,32 +73,28 @@ def texture_name(face_name: str) -> str:
         raise FaceTextureError(f"Unknown card face: {face_name}") from None
 
 
-def find_face_textures(env, faces: dict[str, int | None]) -> dict:
-    """Map face names to their Texture2D object readers in a loaded env.
+def find_face_textures(env, faces) -> dict[str, list]:
+    """Map face names to their Texture2D objects, largest copy first.
 
-    ``faces`` maps face names to their recorded keys. Each texture name has a
-    full size copy and a smaller one, so prefer the recorded key when it is
-    one of the matches and otherwise take the largest copy. Faces this editor
-    doesn't know, and faces whose texture is missing, are left out.
+    Faces this editor doesn't know, and faces whose texture is missing, are
+    left out.
     """
     wanted = {FACE_TEXTURES[name]: name for name in faces if name in FACE_TEXTURES}
-    candidates: dict[str, list] = {}
+    found: dict[str, list] = {}
     for obj in env.objects:
         if obj.type.name != "Texture2D":
             continue
         name = obj.peek_name()
         if name in wanted:
-            candidates.setdefault(wanted[name], []).append(obj)
+            found.setdefault(wanted[name], []).append(obj)
 
-    found = {}
-    for face, objects in candidates.items():
-        by_key = [obj for obj in objects if obj.path_id == faces[face]]
-        if by_key:
-            found[face] = by_key[0]
-        else:
-            found[face] = max(
-                objects, key=lambda obj: obj.read().m_Width * obj.read().m_Height
-            )
+    def area(obj):
+        data = obj.read()
+        return data.m_Width * data.m_Height
+
+    for objects in found.values():
+        if len(objects) > 1:
+            objects.sort(key=area, reverse=True)
     return found
 
 
@@ -106,44 +115,52 @@ def is_valid_backup(path: str) -> bool:
 
 
 class FaceService(UnityService):
-    """Edit card faces in data.unity3d, located by texture name."""
+    """Edit card faces in the bundle the game reads them from."""
 
     def __init__(self):
         super().__init__("faces")
-        self.key = None
         self.name = None
 
-    def _find(self, env):
+    def _find(self, env) -> list:
         if self.name is None:
             raise FaceTextureError("No card face selected.")
-        obj = find_face_textures(env, {self.name: self.key}).get(self.name)
-        if obj is None:
+        objects = find_face_textures(env, [self.name]).get(self.name)
+        if not objects:
             raise FaceTextureError(
                 f"Could not find the {texture_name(self.name)} texture for the "
                 f"{self.name} face. The game files may have changed."
             )
-        return obj
+        return objects
 
     @override
     def replace_bundle(self) -> None:
-        """Write image_path into the face texture, refusing stale lookups."""
-        path = unity_file_path()
-        env = unity_load(path)
+        """Write image_path into every copy of the selected face."""
+        path = face_bundle_path()
+        env = load_bundle(path)
+        image = convert_image(self.image_path)
 
-        data = self._find(env).read()
-        img = convert_image(self.image_path)
-        data.m_Width, data.m_Height = img.size
-        data.set_image(img=img, target_format=TextureFormat.RGBA32)
-        data.save()
+        full_size = None
+        for obj in self._find(env):
+            data = obj.read()
+            size = (data.m_Width, data.m_Height)
+            full_size = full_size or size
+            # Lower quality copies keep their own size.
+            copy = (
+                image
+                if size == full_size
+                else image.resize(size, Image.Resampling.LANCZOS)
+            )
+            data.m_Width, data.m_Height = copy.size
+            data.set_image(img=copy, target_format=TextureFormat.RGBA32)
+            data.save()
 
-        with open(path, "wb") as f:
-            f.write(env.file.save())
+        save_bundle(env, path, APP_CONFIG.packer)
 
     @override
     def extract_texture(self, name: str, field=False, miss=False, backup=False) -> None:
         """Save the face texture to images/faces, or backups/faces."""
-        del field, miss  # Faces live in data.unity3d, never in bundles.
-        image = self._find(unity_load(unity_file_path())).read().image
+        del field, miss  # Faces are all in one bundle.
+        image = self._find(load_bundle(face_bundle_path()))[0].read().image
         folder = join("backups" if backup else "images", self.subfolder)
         makedirs(folder, exist_ok=True)
         image.save(join(folder, slugify(name) + ".png"))
@@ -170,7 +187,7 @@ class FaceService(UnityService):
             )
         return super().restore_asset(backup_name)
 
-    def fetch_images(self, faces: dict[str, int | None], size: tuple[int, int]):
-        """Load resized face images by name, reading data.unity3d once."""
-        found = find_face_textures(unity_load(unity_file_path()), faces)
-        return {face: obj.read().image.resize(size) for face, obj in found.items()}
+    def fetch_images(self, faces, size: tuple[int, int]) -> dict:
+        """Load resized face images by name, reading the bundle once."""
+        found = find_face_textures(load_bundle(face_bundle_path()), faces)
+        return {face: obj[0].read().image.resize(size) for face, obj in found.items()}

@@ -39,7 +39,7 @@ Deck boxes have a **Texture variant** selector for Normal, Left Facing, and Open
 
 ## Backups and safe modding
 
-Enable backups on [Configuration](features/config.md) before replacing anything. For most editors, the app captures the current texture only once, immediately before the first replacement.
+Enable backups on [Configuration](features/config.md) before replacing anything. For most editors, the app captures the current texture only once, immediately before the first replacement. If that backup cannot be saved, nothing is replaced.
 
 Recommended workflow:
 
@@ -57,7 +57,7 @@ Master Duel can redownload changed files during an update. Any other mod that re
 
 Shared-file editors deserve extra care:
 
-- Background, Card Faces, and Card Icons modify textures inside `masterduel_Data\data.unity3d`.
+- Background and Card Icons modify textures inside `masterduel_Data\data.unity3d`.
 - Wallpapers modify both a foreground and a background bundle.
 - Card text updates shared metadata bundles that affect every card.
 
