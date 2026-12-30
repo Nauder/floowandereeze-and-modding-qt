@@ -23,7 +23,7 @@ from pages.ui.icon import Ui_Icon
 from services.icon_service import IconService
 from unity.unity_utils import fetch_bundle_thumb
 from util.constants import IMAGE_FILTER, APP_CONFIG
-from util.ui_util import show_toast
+from util.ui_util import report_errors, show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -288,6 +288,7 @@ class Icon(ResponsivePageMixin, QtWidgets.QWidget, Ui_Icon):
         self.favoriteBox.stateChanged.connect(self._toggle_favorite)
         self.favoritesBox.stateChanged.connect(self._toggle_favorites_filter)
 
+    @report_errors("Icon")
     def _restore(self):
         icons = self.service.bundle
         self.service.bundle = self.service.bundle.bundle_big
@@ -358,8 +359,11 @@ class Icon(ResponsivePageMixin, QtWidgets.QWidget, Ui_Icon):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Icon")
     def _replace(self):
-        if APP_CONFIG.create_backup and not self.selected.has_backup:
+        if APP_CONFIG.create_backup and not self.service.has_backup(
+            self.selected.bundle_big
+        ):
             icons = self.service.bundle
             self.service.bundle = self.service.bundle.bundle_big
             self.service.create_backup(self.service.bundle)

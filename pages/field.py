@@ -20,7 +20,7 @@ from pages.ui.field import Ui_Field
 from services.field_service import FieldService
 from unity.unity_utils import fetch_field_thumb
 from util.constants import IMAGE_FILTER
-from util.ui_util import show_toast
+from util.ui_util import report_errors, show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -331,6 +331,7 @@ class Field(ResponsivePageMixin, QtWidgets.QWidget, Ui_Field):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Field")
     def _replace(self):
         self.service.replace_bundle()
         self.model.refresh()

@@ -27,7 +27,7 @@ from pages.ui.deck_box import Ui_DeckBox
 from services.deck_box_service import DeckBoxService, DECK_BOX_VARIANTS
 from unity.unity_utils import fetch_bundle_thumb
 from util.constants import IMAGE_FILTER, APP_CONFIG
-from util.ui_util import show_toast
+from util.ui_util import report_errors, show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -315,6 +315,7 @@ class DeckBox(ResponsivePageMixin, QtWidgets.QWidget, Ui_DeckBox):
         self.favoriteBox.stateChanged.connect(self._toggle_favorite)
         self.favoritesBox.stateChanged.connect(self._toggle_favorites_filter)
 
+    @report_errors("Deck Box")
     def _restore(self):
         if self.service.restore_variant():
             self.model.refresh()
@@ -407,6 +408,7 @@ class DeckBox(ResponsivePageMixin, QtWidgets.QWidget, Ui_DeckBox):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Deck Box")
     def _replace(self):
         if not self.selected or not self.service.image_path:
             return

@@ -4,8 +4,8 @@ from typing_extensions import override
 from database.models import FieldModel
 from database.objects import session
 from services.unity_service import UnityService
+from unity.bundle_io import load_bundle, save_bundle
 from unity.unity_utils import prepare_environment
-from UnityPy import load as unity_load
 
 from util.constants import APP_CONFIG
 from util.image_utils import convert_image, field_board_box, paste_scaled_image
@@ -23,7 +23,7 @@ class FieldService(UnityService):
             return
 
         f_path = prepare_environment(False, self.bundle)
-        env = unity_load(f_path)
+        env = load_bundle(f_path)
         found = False
         field = (
             session.query(FieldModel).where(FieldModel.bundle == self.bundle).first()
@@ -60,5 +60,4 @@ class FieldService(UnityService):
                     data.save()
                     break
 
-        with open(f_path, "wb") as f:
-            f.write(env.file.save(packer=APP_CONFIG.packer))
+        save_bundle(env, f_path, APP_CONFIG.packer)

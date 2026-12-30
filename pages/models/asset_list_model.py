@@ -28,6 +28,7 @@ class AssetListModel(QtCore.QAbstractListModel):
         session.query(self.db_model).filter(self.db_model.id == asset_id).update(
             {"has_backup": has_backup}
         )
+        session.commit()
 
     def reset_backups(self):
         session.query(self.db_model).update({"has_backup": False})

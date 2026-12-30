@@ -523,7 +523,9 @@ class CardIcon(ResponsivePageMixin, QtWidgets.QWidget, Ui_CardIcon):
 
         try:
             # Create backup if enabled
-            if APP_CONFIG.create_backup and not self.selected.has_backup:
+            if APP_CONFIG.create_backup and not self.service.has_backup(
+                self.selected.name
+            ):
                 self.service.create_backup(self.selected.name)
                 self.model.set_backup_state(self.selected.id, True)
 

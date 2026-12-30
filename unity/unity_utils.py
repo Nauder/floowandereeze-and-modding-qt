@@ -1,5 +1,5 @@
-from os import remove
-from os.path import join
+from os import makedirs, remove
+from os.path import dirname, join
 from shutil import copyfile
 
 from PIL import Image
@@ -10,6 +10,7 @@ from UnityPy.enums import TextureFormat
 from sqlalchemy.orm import Mapped
 
 from database.models import FieldModel
+from unity.bundle_io import load_bundle, save_bundle
 from util.constants import FILE, APP_CONFIG
 from util.image_utils import slugify, convert_to_png, field_board_box
 
@@ -116,7 +117,8 @@ def replace_unity3d_asset(asset: str, img: Image.Image, by_path_id=False) -> Non
     :type by_path_id: bool, optional
     """
 
-    env = unity_load(join(APP_CONFIG.game_path[:-18], "masterduel_Data", FILE["UNITY"]))
+    path = join(APP_CONFIG.game_path[:-18], "masterduel_Data", FILE["UNITY"])
+    env = load_bundle(path)
 
     for obj in env.objects:
         if obj.type.name == "Texture2D":
@@ -132,10 +134,7 @@ def replace_unity3d_asset(asset: str, img: Image.Image, by_path_id=False) -> Non
                 data.save()
                 break
 
-    with open(
-        join(APP_CONFIG.game_path[:-18], "masterduel_Data", "data.unity3d"), "wb"
-    ) as f:
-        f.write(env.file.save())
+    save_bundle(env, path)
 
 
 def extract_unity3d_image(asset: str, by_id=False, backup=False) -> None:
@@ -178,6 +177,7 @@ def extract_unity3d_image(asset: str, by_id=False, backup=False) -> None:
                     dest = join(
                         "backups" if backup else "images", slugify(data.m_Name) + ".png"
                     )
+                    makedirs(dirname(dest), exist_ok=True)
                     img = data.image
                     img.save(dest)
                     break
@@ -186,6 +186,7 @@ def extract_unity3d_image(asset: str, by_id=False, backup=False) -> None:
                     dest = join(
                         "backups" if backup else "images", slugify(data.m_Name) + ".png"
                     )
+                    makedirs(dirname(dest), exist_ok=True)
                     img = data.image
                     img.save(dest)
                     break

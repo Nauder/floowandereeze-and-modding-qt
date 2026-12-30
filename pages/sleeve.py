@@ -24,7 +24,7 @@ from pages.ui.sleeve import Ui_Sleeve
 from services.sleeve_service import SleeveService
 from unity.unity_utils import fetch_bundle_thumb
 from util.constants import IMAGE_FILTER, APP_CONFIG
-from util.ui_util import show_toast
+from util.ui_util import report_errors, show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -330,6 +330,7 @@ class Sleeve(ResponsivePageMixin, QtWidgets.QWidget, Ui_Sleeve):
                 self._set_image(file_path)
                 break
 
+    @report_errors("Sleeve")
     def _restore(self):
         if self.service.restore_asset():
             self.model.refresh()
@@ -423,10 +424,14 @@ class Sleeve(ResponsivePageMixin, QtWidgets.QWidget, Ui_Sleeve):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Sleeve")
     def _replace_sleeve(self):
-        if APP_CONFIG.create_backup and not self.selected.has_backup:
+        if APP_CONFIG.create_backup and not self.service.has_backup(
+            self.selected.bundle
+        ):
             self.service.create_backup(self.service.bundle)
             self.selected.has_backup = True
+            session.commit()
 
         self.service.replace_bundle()
         self.model.refresh()

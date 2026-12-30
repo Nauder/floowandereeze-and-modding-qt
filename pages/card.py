@@ -32,7 +32,7 @@ from services.card_service import CardService
 from unity.unity_utils import fetch_bundle_thumb
 from util.constants import IMAGE_FILTER, APP_CONFIG
 from util.python_utils import remove_alt_tags
-from util.ui_util import busy_cursor, search_overframe_data, show_toast
+from util.ui_util import busy_cursor, search_overframe_data, report_errors, show_toast
 from widgets.ux import configure_editor_chrome, hide_selection_helper, set_button_roles
 from widgets.image_fit import InlineImageFitController
 
@@ -560,6 +560,7 @@ class Card(ResponsivePageMixin, QWidget, Ui_Card):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Card")
     def _restore(self):
         if self.service.restore_asset():
             self.model.refresh()
@@ -718,6 +719,7 @@ class Card(ResponsivePageMixin, QWidget, Ui_Card):
             ToastPreset.SUCCESS_DARK,
         )
 
+    @report_errors("Card")
     def _replace(self):
         if not self.selected or not self.service.image_path:
             show_toast(
@@ -727,7 +729,9 @@ class Card(ResponsivePageMixin, QWidget, Ui_Card):
                 ToastPreset.WARNING_DARK,
             )
             return
-        if APP_CONFIG.create_backup and not self.selected.has_backup:
+        if APP_CONFIG.create_backup and not self.service.has_backup(
+            self.selected.bundle
+        ):
             self.service.create_backup(self.service.bundle)
             self.model.set_backup_state(self.selected.id, True)
 
